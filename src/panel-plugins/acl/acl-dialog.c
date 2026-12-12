@@ -111,6 +111,7 @@ acl_kind_label (aclm_kind_t kind)
 
 /* --------------------------------------------------------------------------------------------- */
 
+#if defined(HAVE_GETPWENT) || defined(HAVE_GETGRENT)
 static unsigned int
 acl_account_min (const char *key)
 {
@@ -158,6 +159,7 @@ acl_is_system (gboolean group, unsigned int id)
 
     return id < (group ? gid_min : uid_min) || id == 65534;
 }
+#endif
 
 /* --------------------------------------------------------------------------------------------- */
 
@@ -193,6 +195,7 @@ acl_accounts_load (gboolean group)
 
     if (group)
     {
+#ifdef HAVE_GETGRENT
         struct group *gr;
 
         setgrent ();
@@ -207,9 +210,11 @@ acl_accounts_load (gboolean group)
             g_ptr_array_add (all, a);
         }
         endgrent ();
+#endif
     }
     else
     {
+#ifdef HAVE_GETPWENT
         struct passwd *pw;
 
         setpwent ();
@@ -228,6 +233,7 @@ acl_accounts_load (gboolean group)
             g_ptr_array_add (all, a);
         }
         endpwent ();
+#endif
     }
 
     g_ptr_array_sort (all, acl_account_compare);
