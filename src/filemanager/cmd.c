@@ -1011,6 +1011,42 @@ view_file (const vfs_path_t *filename_vpath, gboolean plain_view, gboolean inter
 }
 
 /* --------------------------------------------------------------------------------------------- */
+/**
+ * View a file outside a panel (mview, -v) by its View rule in magic.ini, when that rule is
+ * a runtime handler: lua-markdown for a .md file.  The handlers of panel plugins need a panel
+ * and are left to mc.ext.ini.  Returns FALSE when no such rule takes the file.
+ */
+
+gboolean
+view_file_by_magic_rule (const vfs_path_t *filename_vpath)
+{
+    const char *path;
+    mc_magic_source_t source = { 0 };
+    mc_magic_action_t action = { 0 };
+    char *type_copy = NULL;
+    gboolean handled = FALSE;
+
+    if (filename_vpath == NULL || !vfs_file_is_local (filename_vpath))
+        return FALSE;
+
+    path = vfs_path_as_str (filename_vpath);
+    source.display_name = path;
+    source.local_path = path;
+
+    if (mc_magic_find_action (&source, "View", &type_copy, &action) == MC_MAGIC_ACTION_FOUND
+        && action.submodule_id != NULL)
+        handled = panel_magic_runtime_view (&action, path, path, NULL, NULL);
+
+    if (type_copy != NULL)
+    {
+        unlink (type_copy);
+        g_free (type_copy);
+    }
+    mc_magic_action_clear (&action);
+    return handled;
+}
+
+/* --------------------------------------------------------------------------------------------- */
 /** Run user's preferred viewer on the current file */
 
 void

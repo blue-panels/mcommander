@@ -37,6 +37,7 @@ gboolean view_file_at_line (const vfs_path_t *filename_vpath, gboolean plain_vie
                             gboolean internal, long start_line, off_t search_start,
                             off_t search_end);
 gboolean view_file (const vfs_path_t *filename_vpath, gboolean plain_view, gboolean internal);
+gboolean view_file_by_magic_rule (const vfs_path_t *filename_vpath);
 void view_cmd (WPanel *panel);
 void view_file_cmd (const WPanel *panel);
 void view_raw_cmd (WPanel *panel);

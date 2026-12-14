@@ -1058,7 +1058,11 @@ mc_maybe_editor_or_viewer (void)
             break;
         }
 
-        ret = view_file (vpath, FALSE, TRUE);
+        // a View rule of magic.ini first, as F3 in a panel does: lua-markdown for a .md file
+        if (!mc_args__mctree && view_file_by_magic_rule (vpath))
+            ret = TRUE;
+        else
+            ret = view_file (vpath, FALSE, TRUE);
         vfs_path_free (vpath, TRUE);
         break;
     }
