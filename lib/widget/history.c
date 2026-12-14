@@ -67,7 +67,7 @@ typedef struct
     size_t count;
     size_t max_width;
     GString *filter;
-    GPtrArray *all_items;
+    GQueue *all_items;
     WListbox *listbox;
     char charbuf[MB_LEN_MAX];
     size_t charpoint;
@@ -127,35 +127,60 @@ history_dlg_reposition (WDialog *dlg_head)
 /* --------------------------------------------------------------------------------------------- */
 
 static void
+history_entry_free (void *data)
+{
+    WLEntry *entry = LENTRY (data);
+
+    g_free (entry->text);
+    if (entry->free_data)
+        g_free (entry->data);
+    g_free (entry);
+}
+
+/* --------------------------------------------------------------------------------------------- */
+
+static void
+history_dlg_populate (history_dlg_data *data)
+{
+    GList *item;
+    char *filter_lower = NULL;
+
+    if (data->filter->len != 0)
+        filter_lower = g_utf8_strdown (data->filter->str, -1);
+
+    for (item = data->all_items->head; item != NULL; item = g_list_next (item))
+    {
+        WLEntry *entry = LENTRY (item->data);
+
+        if (filter_lower != NULL)
+        {
+            char *item_lower;
+            gboolean match;
+
+            item_lower = g_utf8_strdown (entry->text, -1);
+            match = strstr (item_lower, filter_lower) != NULL;
+            g_free (item_lower);
+
+            if (!match)
+                continue;
+        }
+
+        listbox_add_item (data->listbox, LISTBOX_APPEND_AT_END, entry->hotkey, entry->text, entry,
+                          FALSE);
+    }
+
+    g_free (filter_lower);
+}
+
+/* --------------------------------------------------------------------------------------------- */
+
+static void
 history_dlg_refilter (WDialog *dlg)
 {
     history_dlg_data *data = (history_dlg_data *) dlg->data.p;
-    guint i;
 
     listbox_remove_list (data->listbox);
-
-    for (i = 0; i < data->all_items->len; i++)
-    {
-        const char *item = (const char *) g_ptr_array_index (data->all_items, i);
-
-        if (data->filter->len == 0)
-            listbox_add_item (data->listbox, LISTBOX_APPEND_AT_END, 0, item, NULL, TRUE);
-        else
-        {
-            char *item_lower, *filter_lower;
-            gboolean match;
-
-            item_lower = g_utf8_strdown (item, -1);
-            filter_lower = g_utf8_strdown (data->filter->str, -1);
-            match = strstr (item_lower, filter_lower) != NULL;
-            g_free (item_lower);
-            g_free (filter_lower);
-
-            if (match)
-                listbox_add_item (data->listbox, LISTBOX_APPEND_AT_END, 0, item, NULL, TRUE);
-        }
-    }
-
+    history_dlg_populate (data);
     data->count = (size_t) listbox_get_length (data->listbox);
 
     if (data->filter->len == 0)
@@ -212,6 +237,7 @@ history_dlg_callback (Widget *w, Widget *sender, widget_msg_t msg, int parm, voi
     case MSG_KEY:
     {
         history_dlg_data *hdata = (history_dlg_data *) DIALOG (w)->data.p;
+        long command;
 
         if (parm == KEY_BACKSPACE)
         {
@@ -252,6 +278,31 @@ history_dlg_callback (Widget *w, Widget *sender, widget_msg_t msg, int parm, voi
             hdata->charpoint = 0;
             history_dlg_refilter (DIALOG (w));
             return MSG_HANDLED;
+        }
+
+        command = widget_lookup_key (WIDGET (hdata->listbox), parm);
+        if (command == CK_Delete || command == CK_Clear)
+        {
+            int length = listbox_get_length (hdata->listbox);
+            void *entry;
+            cb_ret_t ret;
+
+            listbox_get_current (hdata->listbox, NULL, &entry);
+            ret = send_message (hdata->listbox, NULL, MSG_KEY, parm, NULL);
+            if (listbox_get_length (hdata->listbox) < length)
+            {
+                if (command == CK_Clear)
+                {
+                    g_queue_free_full (hdata->all_items, history_entry_free);
+                    hdata->all_items = g_queue_new ();
+                }
+                else
+                {
+                    g_queue_remove (hdata->all_items, entry);
+                    history_entry_free (entry);
+                }
+            }
+            return ret;
         }
 
         return dlg_default_callback (w, sender, msg, parm, data);
@@ -390,6 +441,7 @@ history_show (history_descriptor_t *hd)
     WDialog *query_dlg;
     history_dlg_data hist_data;
     int dlg_ret;
+    gboolean above;
 
     if (hd == NULL || hd->list == NULL)
         return;
@@ -406,6 +458,12 @@ history_show (history_descriptor_t *hd)
     hist_data.x = hd->x;
     hist_data.count = count;
     hist_data.max_width = hd->max_width;
+    hist_data.filter = g_string_new ("");
+    hist_data.charpoint = 0;
+    // Keep the original entries, including their owned data, for the lifetime of the popup.
+    hist_data.all_items = hd->listbox->list != NULL ? hd->listbox->list : g_queue_new ();
+    hist_data.listbox = hd->listbox;
+    hd->listbox->list = NULL;
 
     query_dlg = dlg_create (TRUE, 0, 0, 4, 4, WPOS_KEEP_DEFAULT, TRUE, dialog_colors,
                             history_dlg_callback, NULL, "[History-query]", _ ("History"));
@@ -422,11 +480,15 @@ history_show (history_descriptor_t *hd)
        center of it, and let dialog function resize it to needed size. */
     send_message (query_dlg, NULL, MSG_RESIZE, 0, NULL);
 
-    if (WIDGET (query_dlg)->rect.y < hd->y)
+    above = WIDGET (query_dlg)->rect.y < hd->y;
+    if (above)
+        // History is above the base widget, so place the most recent item at the bottom.
+        g_queue_reverse (hist_data.all_items);
+
+    history_dlg_populate (&hist_data);
+
+    if (above)
     {
-        // history is above base widget -- revert order to place recent item at bottom
-        // revert history direction
-        g_queue_reverse (hd->listbox->list);
         if (hd->current < 0 || (size_t) hd->current >= count)
             listbox_select_last (hd->listbox);
         else
@@ -438,14 +500,6 @@ history_show (history_descriptor_t *hd)
         if (hd->current > 0)
             listbox_set_current (hd->listbox, hd->current);
     }
-
-    // init incremental filter
-    hist_data.filter = g_string_new ("");
-    hist_data.charpoint = 0;
-    hist_data.all_items = g_ptr_array_new_with_free_func (g_free);
-    hist_data.listbox = hd->listbox;
-    for (hi = listbox_get_first_link (hd->listbox); hi != NULL; hi = g_list_next (hi))
-        g_ptr_array_add (hist_data.all_items, g_strdup (LENTRY (hi->data)->text));
 
     dlg_ret = dlg_run (query_dlg);
     if (dlg_ret != B_CANCEL)
@@ -470,18 +524,17 @@ history_show (history_descriptor_t *hd)
 
     // get modified history from dialog
     z = NULL;
-    for (hi = listbox_get_first_link (hd->listbox); hi != NULL; hi = g_list_next (hi))
+    for (hi = hist_data.all_items->head; hi != NULL; hi = g_list_next (hi))
         // history is being reverted here again
         z = g_list_prepend (z, hd->release (hd, LENTRY (hi->data)));
 
     // restore history direction
-    if (WIDGET (query_dlg)->rect.y < hd->y)
+    if (above)
         z = g_list_reverse (z);
 
     g_string_free (hist_data.filter, TRUE);
-    g_ptr_array_free (hist_data.all_items, TRUE);
-
     widget_destroy (WIDGET (query_dlg));
+    g_queue_free_full (hist_data.all_items, history_entry_free);
 
     hd->list = g_list_first (hd->list);
     g_list_free_full (hd->list, hd->free);
