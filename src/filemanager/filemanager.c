@@ -139,6 +139,9 @@ static gboolean is_cmdline_mute (void);
 
 static menu_t *left_menu, *right_menu;
 
+/* --browse: the archive did not open */
+static gboolean browse_failed = FALSE;
+
 /* --------------------------------------------------------------------------------------------- */
 /*** file scope functions ************************************************************************/
 /* --------------------------------------------------------------------------------------------- */
@@ -637,6 +640,65 @@ ret:
 
 /* --------------------------------------------------------------------------------------------- */
 
+/* Where F5 extracts to by default: the user's download directory, else the home directory */
+static char *
+browse_download_dir (void)
+{
+    const char *home = mc_config_get_home_dir ();
+    const char *d;
+    char *path;
+
+    d = g_getenv ("XDG_DOWNLOAD_DIR");
+    if (d != NULL && g_path_is_absolute (d) && g_file_test (d, G_FILE_TEST_IS_DIR))
+        return g_strdup (d);
+
+    d = g_get_user_special_dir (G_USER_DIRECTORY_DOWNLOAD);
+    if (d != NULL && g_file_test (d, G_FILE_TEST_IS_DIR))
+        return g_strdup (d);
+
+    path = g_build_filename (home, "Downloads", (char *) NULL);
+    if (g_file_test (path, G_FILE_TEST_IS_DIR))
+        return path;
+    g_free (path);
+
+    return g_strdup (home);
+}
+
+/* --------------------------------------------------------------------------------------------- */
+
+/* --browse: the left panel shows the archive, the right one stays hidden in the download
+   directory, which makes it the default target of F5 */
+static void
+create_browse_panels (void)
+{
+    const mc_panel_plugin_t *plugin;
+    vfs_path_t *original_dir, *vpath;
+    char *dir;
+
+    original_dir = vfs_path_clone (vfs_get_raw_current_dir ());
+
+    dir = browse_download_dir ();
+    vpath = vfs_path_from_str (dir);
+    (void) mc_chdir (vpath);
+    vfs_path_free (vpath, TRUE);
+    g_free (dir);
+    create_panel (1, view_listing);
+
+    (void) mc_chdir (original_dir);
+    vfs_path_free (original_dir, TRUE);
+    create_panel (0, view_listing);
+    current_panel = left_panel;
+
+    // the bare path: arcmc opens it only if it is an archive, "Arcmc:path" it opens anyway
+    plugin = panel_plugin_find_by_path ("Arcmc:");
+    if (plugin != NULL)
+        panel_plugin_activate (current_panel, plugin, mc_args__browse);
+    browse_failed = plugin == NULL || !current_panel->is_plugin_panel
+        || current_panel->plugin != plugin || !panel_plugin_browse_lock (current_panel);
+}
+
+/* --------------------------------------------------------------------------------------------- */
+
 static void
 create_panels (void)
 {
@@ -645,6 +707,12 @@ create_panels (void)
     char *current_dir, *other_dir;
     vfs_path_t *original_dir;
     gboolean current_is_plugin_path, other_is_plugin_path;
+
+    if (mc_args__browse != NULL)
+    {
+        create_browse_panels ();
+        goto events;
+    }
 
     /*
      * Following cases from command line are possible:
@@ -767,6 +835,7 @@ create_panels (void)
 
     vfs_path_free (original_dir, TRUE);
 
+events:
 #ifdef ENABLE_VFS
     mc_event_add (MCEVENT_GROUP_CORE, "vfs_timestamp", check_other_panel_timestamp, NULL, NULL);
     mc_event_add (MCEVENT_GROUP_CORE, "vfs_timestamp", check_current_panel_timestamp, NULL, NULL);
@@ -958,7 +1027,8 @@ done_mc (void)
      * we only change the setup data if we have the auto save feature set
      */
 
-    save_setup (auto_save_setup, panels_options.auto_save_setup);
+    if (mc_args__browse == NULL)
+        save_setup (auto_save_setup, panels_options.auto_save_setup);
 
     vfs_stamp_path (vfs_get_raw_current_dir ());
 }
@@ -1146,7 +1216,7 @@ quit_cmd_internal (int quiet)
             return FALSE;
         q = 1;
     }
-    else if (quiet || !confirm_exit)
+    else if (quiet || !confirm_exit || mc_args__browse != NULL)
         q = 1;
     else if (query_dialog (PACKAGE_NAME, _ ("Do you really want to quit?"), D_NORMAL, 2, _ ("&Yes"),
                            _ ("&No"))
@@ -1218,6 +1288,44 @@ local_plugin_refuses_move (WPanel *panel)
 
 /* --------------------------------------------------------------------------------------------- */
 
+/* --browse: the commands left to one read-only panel */
+static gboolean
+browse_allows (long command)
+{
+    switch (command)
+    {
+    case CK_Copy:
+    case CK_View:
+    case CK_Enter:
+    case CK_Help:
+    case CK_Quit:
+    case CK_QuitQuiet:
+    case CK_Select:
+    case CK_Unselect:
+    case CK_SelectInvert:
+    case CK_Reread:
+    case CK_Sort:
+    case CK_ShowHidden:
+    case CK_Filter:
+    case CK_DirSize:
+    case CK_Cancel:
+    case CK_Suspend:
+    case CK_ExtendedKeyMap:
+        return TRUE;
+    case CK_Move:
+    case CK_Delete:
+    case CK_MakeDir:
+    case CK_Edit:
+    case CK_EditForceInternal:
+        browse_read_only_message ();
+        return FALSE;
+    default:
+        return FALSE;
+    }
+}
+
+/* --------------------------------------------------------------------------------------------- */
+
 static cb_ret_t
 midnight_execute_cmd (Widget *sender, long command)
 {
@@ -1227,6 +1335,9 @@ midnight_execute_cmd (Widget *sender, long command)
 
     // stop quick search before executing any command
     send_message (current_panel, NULL, MSG_ACTION, CK_SearchStop, NULL);
+
+    if (mc_args__browse != NULL && !browse_allows (command))
+        return MSG_HANDLED;
 
     /* Destination plugin handles incoming Copy/Move before source handling. */
     if (get_other_type () == view_listing && other_panel->is_plugin_panel
@@ -1936,7 +2047,8 @@ midnight_callback (Widget *w, Widget *sender, widget_msg_t msg, int parm, void *
         panel_init ();
         setup_panels ();
         // Start here: only now do the panels know the directory the shell should open in.
-        mcterm_overlay_start ();
+        if (mc_args__browse == NULL)
+            mcterm_overlay_start ();
         return MSG_HANDLED;
 
     case MSG_CHANGED_FOCUS:
@@ -1979,8 +2091,18 @@ midnight_callback (Widget *w, Widget *sender, widget_msg_t msg, int parm, void *
 
     case MSG_KEY:
     {
-        cb_ret_t mcterm_res = mcterm_overlay_handle_key (
-            w, parm, midnight_execute_overlay_cmd, midnight_execute_overlay_cmdline_enter, NULL);
+        cb_ret_t mcterm_res;
+
+        // --browse: Esc in the panel itself quits; a running search takes it first
+        if (mc_args__browse != NULL && parm == ESC_CHAR && !w->ext_mode
+            && !current_panel->quick_search.active && !panel_far_fast_find_running ())
+        {
+            (void) quit_cmd_internal (1);
+            return MSG_HANDLED;
+        }
+
+        mcterm_res = mcterm_overlay_handle_key (w, parm, midnight_execute_overlay_cmd,
+                                                midnight_execute_overlay_cmdline_enter, NULL);
 
         if (mcterm_res != MSG_NOT_HANDLED)
             return mcterm_res;
@@ -2377,6 +2499,14 @@ save_cwds_stat (void)
 
 /* --------------------------------------------------------------------------------------------- */
 
+void
+browse_read_only_message (void)
+{
+    message (D_ERROR, MSG_ERROR, "%s", _ ("Archive is read-only here"));
+}
+
+/* --------------------------------------------------------------------------------------------- */
+
 gboolean
 quiet_quit_cmd (const gboolean suppress_last_pwd)
 {
@@ -2414,14 +2544,35 @@ do_nc (void)
         setup_mc ();
         mc_filehighlight = mc_fhl_new (TRUE);
 
+        if (mc_args__browse != NULL)
+        {
+            command_prompt = FALSE;
+            menubar_visible = FALSE;
+            mc_global.message_visible = FALSE;
+            mc_global.keybar_visible = TRUE;
+            panels_layout.horizontal_split = FALSE;
+            boot_current_is_left = TRUE;
+            auto_save_setup = FALSE;
+            panels_options.auto_save_setup = FALSE;
+            num_history_items_recorded = 0;
+        }
+
         create_file_manager ();
-        events_publish_runtime_startup ();
-        (void) dlg_run (filemanager);
-        events_publish_runtime_shutdown ("quit");
+
+        if (browse_failed)
+        {
+            message (D_ERROR, MSG_ERROR, _ ("Cannot open the archive\n%s"), mc_args__browse);
+            ret = FALSE;
+        }
+        else
+        {
+            events_publish_runtime_startup ();
+            (void) dlg_run (filemanager);
+            events_publish_runtime_shutdown ("quit");
+            ret = TRUE;
+        }
 
         mc_fhl_free (&mc_filehighlight);
-
-        ret = TRUE;
 
         // widget_destroy destroys even current_panel->cwd_vpath, so we have to save a copy :)
         if (mc_args__last_wd_file != NULL && vfs_current_is_local ())

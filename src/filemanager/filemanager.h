@@ -52,6 +52,7 @@ char *get_random_hint (gboolean force);
 void load_hint (gboolean force);
 WPanel *change_panel (void);
 void save_cwds_stat (void);
+void browse_read_only_message (void);
 gboolean quiet_quit_cmd (gboolean suppress_last_pwd);
 gboolean do_nc (void);
 gboolean filemanager_panel_exec (const char *cmd);

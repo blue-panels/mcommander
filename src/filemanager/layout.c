@@ -55,6 +55,7 @@
 #include "src/consaver/cons.saver.h"
 #include "src/viewer/mcviewer.h"  // The view widget
 #include "src/setup.h"
+#include "src/args.h"  // mc_args__browse
 
 #include "command.h"
 #include "filemanager.h"
@@ -747,7 +748,8 @@ panel_update_cols (Widget *widget, panel_display_t frame_size)
         return;
     }
 
-    if (frame_size == frame_full)
+    // --browse: the one panel goes across the screen
+    if (frame_size == frame_full || mc_args__browse != NULL)
     {
         cols = mw->rect.cols;
         x = mw->rect.x;
@@ -856,6 +858,9 @@ setup_panels (void)
         widget_set_size (panels[1].widget, start_y, panels[1].widget->rect.x, height,
                          panels[1].widget->rect.cols);
     }
+
+    if (mc_args__browse != NULL)
+        widget_hide (panels[1].widget);
 
     widget_set_size (WIDGET (the_hint), height + start_y, r->x, 1, r->cols);
     widget_set_visibility (WIDGET (the_hint), mc_global.message_visible);

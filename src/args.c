@@ -76,6 +76,7 @@ char *mc_run_param1 = NULL;
 char *mc_run_param2 = NULL;
 
 char *mc_args__merge_output = NULL;
+char *mc_args__browse = NULL;
 char *mc_args__merge_base = NULL;
 
 /*** file scope macro definitions ****************************************************************/
@@ -221,6 +222,16 @@ static const GOptionEntry argument_main_table[] = {
         (gpointer) parse_mc_e_argument,
         N_ ("Edit files"),
         N_ ("<file> ..."),
+    },
+
+    {
+        "browse",
+        '\0',
+        G_OPTION_FLAG_IN_MAIN,
+        G_OPTION_ARG_FILENAME,
+        &mc_args__browse,
+        N_ ("Browse an archive in one panel, read only"),
+        N_ ("<archive>"),
     },
 
 #ifdef USE_DIFF_VIEW
@@ -609,6 +620,43 @@ parse_mcedit_arguments (int argc, char **argv)
 }
 #endif
 
+/* --browse ARCHIVE: the archive path made absolute, the run mode is the file manager */
+static gboolean
+mc_setup_browse (GError **mcerror)
+{
+    char *path;
+
+    if (mc_global.mc_run_mode != MC_RUN_FULL)
+    {
+        mc_propagate_error (mcerror, 0, "%s\n", _ ("--browse works only in the file manager."));
+        return FALSE;
+    }
+
+    if (g_path_is_absolute (mc_args__browse))
+        path = g_strdup (mc_args__browse);
+    else
+    {
+        char *cwd = g_get_current_dir ();
+
+        path = g_build_filename (cwd, mc_args__browse, (char *) NULL);
+        g_free (cwd);
+    }
+
+    if (!g_file_test (path, G_FILE_TEST_IS_REGULAR))
+    {
+        mc_propagate_error (mcerror, 0, _ ("Cannot open the archive %s: no such file\n"), path);
+        g_free (path);
+        return FALSE;
+    }
+
+    g_free (mc_args__browse);
+    mc_args__browse = path;
+    MC_PTR_FREE (mc_args__last_wd_file);
+    return TRUE;
+}
+
+/* --------------------------------------------------------------------------------------------- */
+
 /* --------------------------------------------------------------------------------------------- */
 /*** public functions ****************************************************************************/
 /* --------------------------------------------------------------------------------------------- */
@@ -802,6 +850,9 @@ mc_setup_by_args (int argc, char **argv, GError **mcerror)
         mc_run_param0 = g_strdup (tmp);
         return TRUE;
     }
+
+    if (mc_args__browse != NULL)
+        return mc_setup_browse (mcerror);
 
     switch (mc_global.mc_run_mode)
     {

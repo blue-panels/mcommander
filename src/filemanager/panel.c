@@ -63,6 +63,7 @@
 #include "lib/extension-runtime.h"
 
 #include "src/setup.h"  // For loading/saving panel options
+#include "src/args.h"   // mc_args__browse
 #include "src/execute.h"
 #include "src/events_init.h"
 #include "src/selcodepage.h"  // select_charset (), SELECT_CHARSET_NO_TRANSLATE
@@ -3001,6 +3002,9 @@ prev_page (WPanel *panel)
 static void
 goto_parent_dir (WPanel *panel)
 {
+    if (panel_plugin_browse_at_root (panel))
+        return;
+
     if (panel->is_plugin_panel && panel->plugin != NULL && panel->plugin_data != NULL)
     {
         char *focus_name = NULL;
@@ -4676,6 +4680,12 @@ do_enter (WPanel *panel)
             {
                 mc_pp_result_t r;
 
+                if (DIR_IS_DOTDOT (fe->fname->str) && panel_plugin_browse_at_root (panel))
+                {
+                    g_free (focus_name);
+                    return TRUE;
+                }
+
                 r = panel->plugin->chdir (panel->plugin_data, fe->fname->str);
                 if (r == MC_PPR_OK)
                 {
@@ -5360,12 +5370,44 @@ directory_history_list (WPanel *panel)
 
 /* --------------------------------------------------------------------------------------------- */
 
+/* --browse: the panel commands that write to the archive, or leave it, or need the other panel */
+static gboolean
+panel_browse_refuses (long command)
+{
+    switch (command)
+    {
+    case CK_DeleteSingle:
+    case CK_MoveSingle:
+    case CK_EditNew:
+        browse_read_only_message ();
+        return TRUE;
+    case CK_CopySingle:
+    case CK_PanelOtherCd:
+    case CK_PanelOtherCdLink:
+    case CK_PanelOtherSync:
+    case CK_History:
+    case CK_HistoryNext:
+    case CK_HistoryPrev:
+    case CK_CdRoot:
+    case CK_PanelModes:
+    case CK_CycleListingFormat:
+        return TRUE;
+    default:
+        return FALSE;
+    }
+}
+
+/* --------------------------------------------------------------------------------------------- */
+
 static cb_ret_t
 panel_execute_cmd (WPanel *panel, long command)
 {
     int res = MSG_HANDLED;
     keybind_action_flags_t command_flags = keybind_lookup_action_flags (command);
     gboolean redraw_after_search_stop = command == CK_SearchStop && panel->quick_search.active;
+
+    if (mc_args__browse != NULL && panel_browse_refuses (command))
+        return MSG_HANDLED;
 
     if ((panel->quick_search.filtering && (command_flags & KEYBIND_ACTION_KEEP_PANEL_FILTER) == 0)
         || (!panel->quick_search.filtering && command != CK_Search && command != CK_QuickFilter))

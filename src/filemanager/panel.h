@@ -265,6 +265,8 @@ gboolean panel_plugin_activate_by_name (WPanel *panel, const char *plugin_name,
 const mc_panel_plugin_t *panel_plugin_find_by_path (const char *open_path);
 char *panel_plugin_location (const WPanel *panel);
 gboolean panel_plugin_activate_by_path (WPanel *panel, const char *open_path);
+gboolean panel_plugin_browse_lock (WPanel *panel);
+gboolean panel_plugin_browse_at_root (const WPanel *panel);
 void panel_plugin_close (WPanel *panel);
 void panel_plugin_dispose (WPanel *panel);
 void panel_plugin_run_action (WPanel *panel, const mc_panel_plugin_t *plugin, int action_index);
