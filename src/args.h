@@ -44,6 +44,9 @@ extern char *mc_args__merge_output;
 /* MC_RUN_DIFFVIEWER: the base of a merge of the two files given (-B) */
 extern char *mc_args__merge_base;
 
+/* --browse: the absolute path of the archive, NULL in the other modes */
+extern char *mc_args__browse;
+
 /*** declarations of public functions ************************************************************/
 
 void mc_setup_run_mode (char **argv);

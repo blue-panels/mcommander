@@ -480,7 +480,8 @@ main (int argc, char *argv[])
     disable_mouse ();
 
     // Save the tree store
-    (void) tree_store_save ();
+    if (mc_args__browse == NULL)
+        (void) tree_store_save ();
 
     keymap_free ();
 

@@ -446,6 +446,35 @@ panel_plugin_init_host (mc_panel_host_t *host, WPanel *panel)
     host->host_data = panel;
 }
 
+/* --browse: the panel and the plugin location it started at */
+static WPanel *browse_panel = NULL;
+static char *browse_root = NULL;
+
+/* --------------------------------------------------------------------------------------------- */
+
+static void
+panel_plugin_browse_drop_dotdot (dir_list *list)
+{
+    int i, kept;
+
+    for (i = 0, kept = 0; i < list->len; i++)
+    {
+        file_entry_t *fe = &list->list[i];
+
+        if (DIR_IS_DOTDOT (fe->fname->str) && list->len > 1)
+        {
+            g_string_free (fe->fname, TRUE);
+            continue;
+        }
+
+        if (kept != i)
+            list->list[kept] = *fe;
+        kept++;
+    }
+
+    list->len = kept;
+}
+
 /* --------------------------------------------------------------------------------------------- */
 /*** public functions ****************************************************************************/
 /* --------------------------------------------------------------------------------------------- */
@@ -462,7 +491,7 @@ panel_plugin_set_quiet_messages (gboolean quiet)
 
 /* When the plugin says its listing is the names of a directory, "." goes and
    the dot and backup names go by the panel options, as in a local listing.
-   ".." stays. */
+   ".." stays, but for the root of --browse. */
 static void
 panel_plugin_get_items (WPanel *panel)
 {
@@ -470,6 +499,9 @@ panel_plugin_get_items (WPanel *panel)
     int i, kept;
 
     panel->plugin->get_items (panel->plugin_data, list);
+
+    if (panel_plugin_browse_at_root (panel))
+        panel_plugin_browse_drop_dotdot (list);
 
     if (panel->plugin->is_file_listing == NULL
         || !panel->plugin->is_file_listing (panel->plugin_data))
@@ -1376,6 +1408,14 @@ panel_plugin_close (WPanel *panel)
     // what the plugin asked for goes with it
     MC_PTR_FREE (panel->plugin_pending_location);
 
+    if (panel == browse_panel)
+    {
+        browse_panel = NULL;
+        MC_PTR_FREE (browse_root);
+        if (!mc_global.midnight_shutdown)
+            (void) quiet_quit_cmd (TRUE);
+    }
+
     if (panel->plugin != NULL && panel->plugin_data != NULL)
         panel->plugin->close (panel->plugin_data);
 
@@ -1485,6 +1525,46 @@ panel_plugin_activate_by_path (WPanel *panel, const char *open_path)
 
     panel_plugin_activate (panel, plugin, open_path);
     return (panel->is_plugin_panel && panel->plugin == plugin);
+}
+
+/* --------------------------------------------------------------------------------------------- */
+
+/* --browse: keep @panel in the plugin it shows now; its location is the root it cannot leave */
+gboolean
+panel_plugin_browse_lock (WPanel *panel)
+{
+    if (panel == NULL || !panel->is_plugin_panel || panel->plugin == NULL
+        || panel->plugin_data == NULL || panel->plugin->get_location == NULL)
+        return FALSE;
+
+    browse_root = panel->plugin->get_location (panel->plugin_data);
+    if (browse_root == NULL)
+        return FALSE;
+
+    browse_panel = panel;
+    panel_plugin_refresh (panel);
+    panel_set_current (panel, 0);
+    return TRUE;
+}
+
+/* --------------------------------------------------------------------------------------------- */
+
+/* --browse: @panel is at the location it started at, where ".." has nowhere to go */
+gboolean
+panel_plugin_browse_at_root (const WPanel *panel)
+{
+    char *loc;
+    gboolean at_root;
+
+    if (panel == NULL || panel != browse_panel || browse_root == NULL || !panel->is_plugin_panel
+        || panel->plugin == NULL || panel->plugin_data == NULL
+        || panel->plugin->get_location == NULL)
+        return FALSE;
+
+    loc = panel->plugin->get_location (panel->plugin_data);
+    at_root = loc != NULL && strcmp (loc, browse_root) == 0;
+    g_free (loc);
+    return at_root;
 }
 
 /* --------------------------------------------------------------------------------------------- */
