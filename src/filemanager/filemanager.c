@@ -688,6 +688,8 @@ create_browse_panels (void)
     vfs_path_free (original_dir, TRUE);
     create_panel (0, view_listing);
     current_panel = left_panel;
+    // the whole width is there for the long listing: rights, owner, size, time
+    current_panel->list_format = list_long;
 
     // the bare path: arcmc opens it only if it is an archive, "Arcmc:path" it opens anyway
     plugin = panel_plugin_find_by_path ("Arcmc:");
