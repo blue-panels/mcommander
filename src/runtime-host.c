@@ -2666,7 +2666,6 @@ runtime_host_services_init (void)
         services.panel_chdir = NULL;
         services.panel_provider_register = NULL;
         services.panel_provider_unregister = NULL;
-        services.viewer_controller_open = NULL;
         services.screen_run = NULL;
         services.screen_update = NULL;
         services.screen_close = NULL;
@@ -2700,8 +2699,10 @@ runtime_host_services_init (void)
         services.editor_set_overwrite = NULL;
     }
 
+    // a script's viewer is a viewer screen of its own, which mview can show as well
     if (mc_global.mc_run_mode != MC_RUN_FULL && mc_global.mc_run_mode != MC_RUN_VIEWER)
     {
+        services.viewer_controller_open = NULL;
         services.viewer_current = NULL;
         services.viewer_path = NULL;
         services.viewer_position = NULL;
