@@ -163,7 +163,6 @@ quick_dialog_skip (quick_dialog_t *quick_dlg, int nskip)
 {
     int len;
     int blen = 0;
-    int top_blen = 0;
     int x, y;        // current positions
     int y1 = 0;      // bottom of 1st column in case of two columns
     int y2 = -1;     // start of two columns
@@ -172,8 +171,6 @@ quick_dialog_skip (quick_dialog_t *quick_dlg, int nskip)
     gboolean have_groupbox = FALSE;
     gboolean two_columns = FALSE;
     gboolean put_buttons = FALSE;
-    gboolean in_top_buttons = FALSE;
-    int top_btn_x = 0;
     int btn_y_shift = 0;
 
     // x position of 1st column is 3
@@ -385,49 +382,6 @@ quick_dialog_skip (quick_dialog_t *quick_dlg, int nskip)
             quick_widget--;
             break;
 
-        case quick_top_buttons:
-        {
-            // horizontal button row (non-terminating, for tab bars at top)
-            int btn_x = x;
-
-            if (quick_widget->u.separator.space)
-            {
-                y++;
-
-                if (quick_widget->u.separator.line)
-                    item.widget = WIDGET (hline_new (y, 1, -1));
-            }
-
-            g_array_append_val (widgets, item);
-
-            y++;
-            quick_widget++;
-            for (; quick_widget->widget_type == quick_button; quick_widget++)
-            {
-                item.widget = WIDGET (button_new (y, btn_x++, quick_widget->u.button.action,
-                                                  NORMAL_BUTTON, quick_widget->u.button.text,
-                                                  quick_widget->u.button.callback));
-                item.quick_widget = quick_widget;
-                g_array_append_val (widgets, item);
-                top_blen += item.widget->rect.cols + 1;
-            }
-            if (top_blen > 0)
-                top_blen--;
-
-            // add a horizontal line below the tab buttons
-            y++;
-            {
-                static quick_widget_t top_hline_qw = { .widget_type = quick_separator };
-                quick_widget_item_t hline_item = { NULL, &top_hline_qw, -1 };
-                hline_item.widget = WIDGET (hline_new (y, 1, -1));
-                g_array_append_val (widgets, hline_item);
-            }
-
-            // do NOT set quick_end - continue processing remaining widgets
-            quick_widget--;
-            break;
-        }
-
         case quick_start_pages:
         {
             GPtrArray *titles;
@@ -483,7 +437,6 @@ quick_dialog_skip (quick_dialog_t *quick_dlg, int nskip)
 
     // adjust dialog width
     quick_dlg->rect.cols = MAX (quick_dlg->rect.cols, blen + 6);
-    quick_dlg->rect.cols = MAX (quick_dlg->rect.cols, top_blen + 6);
     if (have_groupbox)
     {
         if (width1 != 0)
@@ -536,7 +489,6 @@ quick_dialog_skip (quick_dialog_t *quick_dlg, int nskip)
     g = NULL;
     two_columns = FALSE;
     x = (WIDGET (dd)->rect.cols - blen) / 2;
-    top_btn_x = (WIDGET (dd)->rect.cols - top_blen) / 2;
 
     for (i = 0; i < widgets->len; i++)
     {
@@ -572,12 +524,7 @@ quick_dialog_skip (quick_dialog_t *quick_dlg, int nskip)
 
         case quick_button:
             r = &item->widget->rect;
-            if (in_top_buttons)
-            {
-                r->x = top_btn_x;
-                top_btn_x += r->cols + 1;
-            }
-            else if (put_buttons)
+            if (put_buttons)
             {
                 r->x = x;
                 x += r->cols + 1;
@@ -687,11 +634,6 @@ quick_dialog_skip (quick_dialog_t *quick_dlg, int nskip)
                 item->widget->rect.y += btn_y_shift;
             break;
 
-        case quick_top_buttons:
-            // horizontal button row at top - center the following buttons
-            in_top_buttons = TRUE;
-            break;
-
         case quick_start_pages:
             item->widget->rect.cols = width1;
             if (item->widget == WIDGET (pages))
@@ -707,11 +649,6 @@ quick_dialog_skip (quick_dialog_t *quick_dlg, int nskip)
         default:
             break;
         }
-
-        // clear top button mode when we encounter a non-button widget
-        if (in_top_buttons && item->quick_widget->widget_type != quick_button
-            && item->quick_widget->widget_type != quick_top_buttons)
-            in_top_buttons = FALSE;
 
         if (item->widget != NULL)
         {

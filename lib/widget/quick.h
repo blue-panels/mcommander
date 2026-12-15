@@ -211,20 +211,6 @@
         },                                                                                         \
     }
 
-#define QUICK_TOP_BUTTONS(space_, line_)                                                           \
-    {                                                                                              \
-        .widget_type = quick_top_buttons,                                                          \
-        .options = WOP_DEFAULT,                                                                    \
-        .pos_flags = WPOS_KEEP_DEFAULT,                                                            \
-        .id = NULL,                                                                                \
-        .u = {                                                                                     \
-            .separator = {                                                                         \
-                .space = space_,                                                                   \
-                .line = line_,                                                                     \
-            },                                                                                     \
-        },                                                                                         \
-    }
-
 /* Pages with a row of tabs above them: QUICK_START_PAGES, a QUICK_PAGE before the widgets of each
    page, QUICK_STOP_PAGES. A dialog has one block of pages at most; @id_ gets the id of the WPages. */
 #define QUICK_START_PAGES(id_)                                                                     \
@@ -306,7 +292,6 @@ typedef enum
     quick_next_column = 10,
     quick_stop_columns = 11,
     quick_buttons = 12,
-    quick_top_buttons = 13,
     quick_start_pages = 14,
     quick_page = 15,
     quick_stop_pages = 16
