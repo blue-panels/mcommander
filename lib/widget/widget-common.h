@@ -77,7 +77,12 @@ typedef enum
     WOP_IS_INPUT = (1 << 3),
     WOP_SELECTABLE = (1 << 4),
     WOP_TOP_SELECT = (1 << 5),
-    WOP_WANT_ALT_KEYS = (1 << 6)  // In focus, gets MSG_HOTKEY with its Alt keys as they are first
+    WOP_WANT_ALT_KEYS = (1 << 6),  // In focus, gets MSG_HOTKEY with its Alt keys as they are first
+    WOP_IS_GROUP = (1 << 7),       // A WGroup, set by group_init()
+    /* A group that is a part of its dialog, as a page with tabs is: Tab and the arrows go through
+       its widgets, not over it, and the dialog decides on the hotkeys for them. A group without
+       it is one stop and decides on its hotkeys itself. */
+    WOP_NAVIGATE_INSIDE = (1 << 8)
 } widget_options_t;
 
 /* Widget state */
@@ -224,6 +229,7 @@ gboolean widget_is_active (const void *w);
 void widget_replace (Widget *old, Widget *new);
 gboolean widget_is_focusable (const Widget *w);
 void widget_select (Widget *w);
+void widget_select_chain (Widget *w);
 void widget_set_bottom (Widget *w);
 
 long widget_lookup_key (Widget *w, int key);
@@ -273,6 +279,17 @@ static inline gboolean
 widget_get_options (const Widget *w, widget_options_t options)
 {
     return ((w->options & options) == options);
+}
+
+/* --------------------------------------------------------------------------------------------- */
+
+/**
+ * Check whether a widget is at the top of its owners: in no group, or a dialog, which owns itself.
+ */
+static inline gboolean
+widget_is_top (const Widget *w)
+{
+    return (w->owner == NULL || CONST_WIDGET (w->owner) == w);
 }
 
 /* --------------------------------------------------------------------------------------------- */

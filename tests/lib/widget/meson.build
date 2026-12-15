@@ -1,5 +1,5 @@
 foreach name : ['buttonbar_modifiers', 'complete_engine', 'filechooser', 'hotkey_equal', 'menu_shortcuts',
-                'group_init_destroy', 'group_set_state', 'hexstrip', 'history', 'input_lifecycle', 'paste', 'picture_visible', 'scrollbar',
+                'group_init_destroy', 'group_set_state', 'hexstrip', 'history', 'input_lifecycle', 'nested_group', 'nested_navigation', 'paste', 'picture_visible', 'scrollbar',
                 'table_datasource', 'table_quick_search', 'textarea', 'widget_find_by_id',
                 'widget_make_global_local']
   test(name,

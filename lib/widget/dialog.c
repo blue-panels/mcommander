@@ -531,6 +531,28 @@ dlg_close (WDialog *h)
 }
 
 /* --------------------------------------------------------------------------------------------- */
+/**
+ * Get the dialog of a widget: the group at the top of its owners. A widget may live in a group
+ * inside the dialog, so its owner is not always the dialog.
+ *
+ * @param w widget
+ *
+ * @return the dialog (the dialog itself for a dialog), or NULL for a widget in no group
+ */
+
+WDialog *
+widget_get_dialog (const Widget *w)
+{
+    if (w == NULL || w->owner == NULL)
+        return NULL;
+
+    while (!widget_is_top (w))
+        w = CONST_WIDGET (w->owner);
+
+    return DIALOG (w);
+}
+
+/* --------------------------------------------------------------------------------------------- */
 /** Init the process */
 
 void

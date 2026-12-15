@@ -431,7 +431,7 @@ fc_get_text (const void *data, int row, int col)
 static int
 fc_ok_button (WButton *button, int action)
 {
-    WFileChooser *fc = (WFileChooser *) DIALOG (WIDGET (button)->owner)->data.p;
+    WFileChooser *fc = (WFileChooser *) widget_get_dialog (WIDGET (button))->data.p;
 
     (void) action;
     return fc_accept (fc) ? 1 : 0;

@@ -113,21 +113,121 @@ group_get_next_or_prev_of (GList *list, gboolean next)
 
 /* --------------------------------------------------------------------------------------------- */
 
+static inline gboolean
+group_is_navigable (const Widget *w)
+{
+    return widget_get_options (w, WOP_IS_GROUP | WOP_NAVIGATE_INSIDE);
+}
+
+/* --------------------------------------------------------------------------------------------- */
+/**
+ * Check whether the owner handles hotkeys for this group.
+ */
+
+static inline gboolean
+group_is_part_of_owner (const WGroup *g)
+{
+    return !widget_is_top (CONST_WIDGET (g)) && group_is_navigable (CONST_WIDGET (g));
+}
+
+/* --------------------------------------------------------------------------------------------- */
+/**
+ * Check whether the keys may move the focus to a widget. A suspended one (a page not shown) may
+ * not; a group the keys go into needs a widget inside to take the focus.
+ */
+
+static gboolean
+group_can_take_focus (const Widget *w)
+{
+    GList *l;
+
+    if (!widget_is_focusable (w) || widget_get_state (w, WST_SUSPENDED))
+        return FALSE;
+
+    if (!group_is_navigable (w))
+        return TRUE;
+
+    for (l = CONST_GROUP (w)->widgets; l != NULL; l = g_list_next (l))
+        if (group_can_take_focus (CONST_WIDGET (l->data)))
+            return TRUE;
+
+    return FALSE;
+}
+
+/* --------------------------------------------------------------------------------------------- */
+/**
+ * Select the first or last focusable widget recursively. The caller selects the group itself.
+ */
+
+static void
+group_enter (Widget *w, gboolean next)
+{
+    GList *l;
+
+    if (!group_is_navigable (w))
+        return;
+
+    for (l = next ? GROUP (w)->widgets : g_list_last (GROUP (w)->widgets); l != NULL;
+         l = next ? g_list_next (l) : g_list_previous (l))
+        if (group_can_take_focus (WIDGET (l->data)))
+        {
+            widget_select (WIDGET (l->data));
+            group_enter (WIDGET (l->data), next);
+            return;
+        }
+}
+
+/* --------------------------------------------------------------------------------------------- */
+/**
+ * Move the focus to the next or the previous widget of a group. When the current widget is a
+ * group the keys go into, the focus moves inside it first.
+ *
+ * @param g WGroup object
+ * @param next TRUE to move forward, FALSE to move backward
+ * @param wrap TRUE to wrap at the ends
+ *
+ * @return FALSE at the edge, when nothing was moved
+ */
+
+static gboolean
+group_step (WGroup *g, gboolean next, gboolean wrap)
+{
+    GList *l;
+
+    if (g->widgets == NULL || g->current == NULL)
+        return FALSE;
+
+    if (group_is_navigable (WIDGET (g->current->data))
+        && group_step (GROUP (g->current->data), next, FALSE))
+        return TRUE;
+
+    for (l = g->current;;)
+    {
+        GList *n = next ? g_list_next (l) : g_list_previous (l);
+
+        if (n == NULL)
+        {
+            if (!wrap)
+                return FALSE;
+            n = next ? g->widgets : g_list_last (g->widgets);
+        }
+
+        l = n;
+        if (l == g->current || group_can_take_focus (WIDGET (l->data)))
+            break;
+    }
+
+    group_enter (WIDGET (l->data), next);
+    widget_select (WIDGET (l->data));
+    return TRUE;
+}
+
+/* --------------------------------------------------------------------------------------------- */
+
 static void
 group_select_next_or_prev (WGroup *g, gboolean next)
 {
-    if (g->widgets != NULL && g->current != NULL)
-    {
-        GList *l = g->current;
-
-        do
-        {
-            l = group_get_next_or_prev_of (l, next);
-        }
-        while (!widget_is_focusable (l->data) && l != g->current);
-
-        widget_select (l->data);
-    }
+    (void) group_step (g, next, TRUE);
 }
 
 /* --------------------------------------------------------------------------------------------- */
@@ -502,17 +602,25 @@ static cb_ret_t
 group_handle_key (WGroup *g, int key)
 {
     cb_ret_t handled;
+    Widget *current;
 
-    // first try the hotkey
-    handled = send_message (g, NULL, MSG_HOTKEY, key, NULL);
+    if (g->current == NULL)
+        g->current = g->widgets;
+    current = g->current != NULL ? WIDGET (g->current->data) : NULL;
+
+    // The owner has already processed hotkeys for nested navigable groups.
+    if (!group_is_part_of_owner (g))
+        handled = send_message (g, NULL, MSG_HOTKEY, key, NULL);
+    else
+        handled = MSG_NOT_HANDLED;
 
     // not used - then try widget_callback
-    if (handled == MSG_NOT_HANDLED)
-        handled = send_message (g->current->data, NULL, MSG_KEY, key, NULL);
+    if (handled == MSG_NOT_HANDLED && current != NULL)
+        handled = send_message (current, NULL, MSG_KEY, key, NULL);
 
     // not used - try to use the unhandled case
     if (handled == MSG_NOT_HANDLED)
-        handled = send_message (g, g->current->data, MSG_UNHANDLED_KEY, key, NULL);
+        handled = send_message (g, current, MSG_UNHANDLED_KEY, key, NULL);
 
     return handled;
 }
@@ -535,28 +643,37 @@ group_handle_hotkey (WGroup *g, int key)
 
     w = WIDGET (g->current->data);
 
-    if (!widget_get_state (w, WST_VISIBLE) || widget_get_state (w, WST_DISABLED))
-        return MSG_NOT_HANDLED;
-
-    /* Explanation: we don't send letter hotkeys to other widgets
-     * if the currently selected widget is an input line */
-    if (widget_get_options (w, WOP_IS_INPUT))
+    /* Use the focused widget to determine how to handle hotkeys. Nested groups receive the
+       processed key. */
+    if (!group_is_part_of_owner (g))
     {
-        // skip ascii control characters, anything else can valid character in some encoding
-        if (key >= 32 && key < 256)
+        Widget *leaf;
+
+        if (!widget_get_state (w, WST_VISIBLE) || widget_get_state (w, WST_DISABLED))
             return MSG_NOT_HANDLED;
+
+        leaf = group_get_current_leaf (g);
+
+        /* Explanation: we don't send letter hotkeys to other widgets
+         * if the currently selected widget is an input line */
+        if (leaf != NULL && widget_get_options (leaf, WOP_IS_INPUT))
+        {
+            // skip ascii control characters, anything else can valid character in some encoding
+            if (key >= 32 && key < 256)
+                return MSG_NOT_HANDLED;
+        }
+
+        /* Alt-S and Alt-Shift-S are one hotkey below; a widget that tells them apart has them
+           first */
+        if ((key & ALT (0)) != 0 && leaf != NULL && widget_get_options (leaf, WOP_WANT_ALT_KEYS)
+            && send_message (leaf, NULL, MSG_HOTKEY, key, NULL) == MSG_HANDLED)
+            return MSG_HANDLED;
+
+        // If it's an alt key, send the message
+        c = key & ~ALT (0);
+        if (key & ALT (0) && g_ascii_isalpha (c))
+            key = g_ascii_tolower (c);
     }
-
-    /* Alt-S and Alt-Shift-S are one hotkey below; a widget that tells them apart has them
-       first */
-    if ((key & ALT (0)) != 0 && widget_get_options (w, WOP_WANT_ALT_KEYS)
-        && send_message (w, NULL, MSG_HOTKEY, key, NULL) == MSG_HANDLED)
-        return MSG_HANDLED;
-
-    // If it's an alt key, send the message
-    c = key & ~ALT (0);
-    if (key & ALT (0) && g_ascii_isalpha (c))
-        key = g_ascii_tolower (c);
 
     if (widget_get_options (w, WOP_WANT_HOTKEY))
         handled = send_message (w, NULL, MSG_HOTKEY, key, NULL);
@@ -622,6 +739,7 @@ group_init (WGroup *g, const WRect *r, widget_cb_fn callback, widget_mouse_cb_fn
     w->find_by_id = group_default_find_by_id;
 
     w->set_state = group_default_set_state;
+    w->options |= WOP_IS_GROUP;
 
     g->mouse_status = MOU_UNHANDLED;
 }
@@ -757,7 +875,16 @@ group_handle_mouse_event (Widget *w, Gpm_Event *event)
 
                 ret = wp->mouse_handler (wp, event);
                 if (ret != MOU_UNHANDLED)
+                {
+                    /* A click in a navigable group must focus the group in the dialog, too. If
+                       the group already has focus, preserve the selection made by the mouse
+                       handler. */
+                    if (group_is_navigable (w) && !widget_is_top (w)
+                        && !widget_get_options (wp, WOP_IS_GROUP) && widget_is_focusable (wp)
+                        && !widget_get_state (w, WST_FOCUSED))
+                        widget_select_chain (wp);
                     return ret;
+                }
             }
 
             p = g_list_previous (p);
@@ -955,6 +1082,57 @@ void
 group_select_prev_widget (WGroup *g)
 {
     group_select_next_or_prev (g, FALSE);
+}
+
+/* --------------------------------------------------------------------------------------------- */
+/**
+ * Get the widget in focus at the end of the chain of current widgets: a current widget that is a
+ * group with WOP_NAVIGATE_INSIDE gives its own current one, and so on down.
+ *
+ * @param g WGroup object
+ *
+ * @return the widget, or NULL for an empty group
+ */
+
+Widget *
+group_get_current_leaf (const WGroup *g)
+{
+    Widget *w = NULL;
+
+    while (g != NULL && g->current != NULL)
+    {
+        w = WIDGET (g->current->data);
+        g = group_is_navigable (w) ? CONST_GROUP (w) : NULL;
+    }
+
+    return w;
+}
+
+/* --------------------------------------------------------------------------------------------- */
+/**
+ * Check whether a widget is the current one of its group; for a group with WOP_NAVIGATE_INSIDE
+ * also whether the group is the current one of its owner, and so on up.
+ *
+ * @param w widget
+ *
+ * @return TRUE if it is, FALSE otherwise
+ */
+
+gboolean
+group_widget_is_current (const Widget *w)
+{
+    while (!widget_is_top (w))
+    {
+        const WGroup *g = w->owner;
+
+        if (g->current == NULL || g->current->data != (gconstpointer) w)
+            return FALSE;
+        if (!group_is_part_of_owner (g))
+            return TRUE;
+        w = CONST_WIDGET (g);
+    }
+
+    return FALSE;
 }
 
 /* --------------------------------------------------------------------------------------------- */

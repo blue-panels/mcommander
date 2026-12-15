@@ -903,7 +903,7 @@ input_save_history (const gchar *event_group_name, const gchar *event_name, gpoi
     (void) event_group_name;
     (void) event_name;
 
-    if (!in->is_password && (DIALOG (WIDGET (in)->owner)->ret_value != B_CANCEL))
+    if (!in->is_password && (widget_get_dialog (WIDGET (in))->ret_value != B_CANCEL))
         input_push_history (in);
 
     // save modified history regardless of ret_value
@@ -1159,7 +1159,7 @@ cb_ret_t
 input_callback (Widget *w, Widget *sender, widget_msg_t msg, int parm, void *data)
 {
     WInput *in = INPUT (w);
-    WDialog *h = DIALOG (w->owner);
+    WDialog *h = widget_get_dialog (w);
     cb_ret_t v;
 
     switch (msg)
