@@ -137,6 +137,18 @@ dlg_execute_cmd (WDialog *h, long command)
         }
         break;
 
+    case CK_PageNext:
+    case CK_PagePrev:
+    {
+        Widget *pages = widget_find_by_type (WIDGET (h), pages_callback);
+
+        if (pages != NULL)
+            pages_step (PAGES (pages), command == CK_PageNext);
+        else
+            ret = MSG_NOT_HANDLED;
+        break;
+    }
+
     case CK_Up:
     case CK_Left:
         group_select_prev_widget (g);

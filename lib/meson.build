@@ -105,6 +105,7 @@ libmc_sources = files(
   'widget/quicksearch.c',
   'widget/radio.c',
   'widget/tabset.c',
+  'widget/pages.c',
   'widget/rect.c',
   'widget/scrollbar.c',
   'widget/table.c',

@@ -289,6 +289,8 @@ static const global_keymap_ini_t default_dialog_keymap[] = {
     { "Help", "f1" },
     { "Suspend", "ctrl-z" },
     { "Refresh", "ctrl-l" },
+    { "PageNext", "ctrl-pgdn" },
+    { "PagePrev", "ctrl-pgup" },
     { "ScreenList", "alt-prime" },
     { "ScreenNext", "alt-rbrace" },
     { "ScreenPrev", "alt-lbrace" },

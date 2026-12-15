@@ -271,6 +271,8 @@ enum
     CK_Ok = 300L,
     CK_Cancel,
     CK_DefaultButton,
+    CK_PageNext,
+    CK_PagePrev,
 
     // input
     CK_Yank = 350L,

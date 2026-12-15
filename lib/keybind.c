@@ -284,6 +284,8 @@ static name_keymap_t command_names[] = {
     ADD_KEYMAP_NAME (Ok),
     ADD_KEYMAP_NAME (Cancel),
     ADD_KEYMAP_NAME_DESC (DefaultButton, N_ ("Focus the default button")),
+    ADD_KEYMAP_NAME_DESC (PageNext, N_ ("Show the next page of the dialog")),
+    ADD_KEYMAP_NAME_DESC (PagePrev, N_ ("Show the previous page of the dialog")),
 
     // input line
     ADD_KEYMAP_NAME_DESC (Yank, N_ ("Yank (paste kill buffer)")),
