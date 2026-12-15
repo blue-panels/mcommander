@@ -36,7 +36,12 @@ it.
 
 **The connection dialog**
 
-Three pages, which the buttons at the top switch between.
+Three pages, Basic, Security and Advanced, with their tabs at the top. A click
+on a tab or Alt with its letter (b, s, v) shows the page; Ctrl-PgDn and
+Ctrl-PgUp show the next and the previous one from any field. The values of all
+pages are kept when OK is pressed on any of them.
+
+The Basic page:
 
 *Connection name*
 : What the list shows. Any text.
@@ -52,8 +57,10 @@ and is stored as it is typed, so a shared machine is a bad place for it.
 *Remote path*
 : Where the panel opens after connecting.
 
-The Advanced page holds the passive mode, the timeouts and the character set
-the names of the server are read in; the defaults suit most servers.
+The Security page holds the SSL mode, the passive mode, the timeouts and the
+IP version. The Advanced page holds the character set the names of the server
+are read in, the commands sent after the login and a proxy. The defaults suit
+most servers.
 
 **In a directory**
 

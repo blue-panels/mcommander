@@ -366,44 +366,6 @@ ftp_connection_dup (const ftp_connection_t *src)
 
 /* --------------------------------------------------------------------------------------------- */
 
-static void
-ftp_connection_copy_from (ftp_connection_t *dst, const ftp_connection_t *src)
-{
-    g_free (dst->label);
-    g_free (dst->host);
-    g_free (dst->user);
-    g_free (dst->password);
-    g_free (dst->path);
-    g_free (dst->encoding);
-    g_free (dst->post_connect_commands);
-    g_free (dst->proxy_host);
-    g_free (dst->proxy_user);
-    g_free (dst->proxy_password);
-
-    dst->label = g_strdup (src->label);
-    dst->host = g_strdup (src->host);
-    dst->port = src->port;
-    dst->user = g_strdup (src->user);
-    dst->password = g_strdup (src->password);
-    dst->path = g_strdup (src->path);
-    dst->passive_mode = src->passive_mode;
-    dst->encoding = g_strdup (src->encoding);
-    dst->timeout = src->timeout;
-    dst->connect_timeout = src->connect_timeout;
-    dst->keepalive = src->keepalive;
-    dst->keepalive_interval = src->keepalive_interval;
-    dst->ip_version = src->ip_version;
-    dst->ssl_mode = src->ssl_mode;
-    dst->post_connect_commands = g_strdup (src->post_connect_commands);
-    dst->proxy_host = g_strdup (src->proxy_host);
-    dst->proxy_port = src->proxy_port;
-    dst->proxy_user = g_strdup (src->proxy_user);
-    dst->proxy_password = g_strdup (src->proxy_password);
-    dst->proxy_type = src->proxy_type;
-}
-
-/* --------------------------------------------------------------------------------------------- */
-
 static char *
 get_connections_file_path (void)
 {
@@ -1548,11 +1510,7 @@ ftp_reload_entries (ftp_data_t *data, gboolean show_progress)
 /* Connection dialog: page save helpers                                                          */
 /* --------------------------------------------------------------------------------------------- */
 
-#define FTP_TAB_BASIC    (B_USER + 0)
-#define FTP_TAB_SECURITY (B_USER + 1)
-#define FTP_TAB_ADVANCED (B_USER + 2)
-#define FTP_DLG_HEIGHT   24
-#define FTP_DLG_WIDTH    56
+#define FTP_DLG_WIDTH 56
 
 static void
 ftp_save_page_basic (ftp_connection_t *conn, char *label, char *host, const char *port_str,
@@ -1642,52 +1600,139 @@ ftp_save_page_advanced (ftp_connection_t *conn, char *encoding, char *post_cmds,
 }
 
 /* --------------------------------------------------------------------------------------------- */
-/* Connection dialog: Tab 1 - Basic                                                              */
+/* Connection dialog                                                                             */
 /* --------------------------------------------------------------------------------------------- */
 
-static int
-show_connection_tab_basic (ftp_connection_t *conn)
+static gboolean
+show_connection_dialog (ftp_connection_t *conn)
 {
+    // Basic
     char *label = g_strdup (conn->label != NULL ? conn->label : "");
     char *host = g_strdup (conn->host != NULL ? conn->host : "");
     char *port_str = g_strdup_printf ("%d", conn->port > 0 ? conn->port : FTP_DEFAULT_PORT);
     char *user = g_strdup (conn->user != NULL ? conn->user : "");
     char *path = g_strdup (conn->path != NULL ? conn->path : "/");
     char *password = g_strdup (conn->password != NULL ? conn->password : "");
+    // Security
+    char *connect_timeout_str =
+        g_strdup_printf ("%d", conn->connect_timeout > 0 ? conn->connect_timeout : 30);
+    char *timeout_str = g_strdup_printf ("%d", conn->timeout > 0 ? conn->timeout : 300);
+    char *keepalive_interval_str =
+        g_strdup_printf ("%d", conn->keepalive_interval > 0 ? conn->keepalive_interval : 60);
+    gboolean passive_mode = conn->passive_mode;
+    gboolean keepalive = conn->keepalive;
+    int ssl_mode = conn->ssl_mode;
+    int ip_version_idx;
+    // Advanced
+    char *encoding = g_strdup (conn->encoding != NULL ? conn->encoding : "");
+    char *post_cmds =
+        g_strdup (conn->post_connect_commands != NULL ? conn->post_connect_commands : "");
+    char *proxy_host = g_strdup (conn->proxy_host != NULL ? conn->proxy_host : "");
+    char *proxy_port_str = g_strdup_printf ("%d", conn->proxy_port > 0 ? conn->proxy_port : 0);
+    char *proxy_user = g_strdup (conn->proxy_user != NULL ? conn->proxy_user : "");
+    char *proxy_password = g_strdup (conn->proxy_password != NULL ? conn->proxy_password : "");
+    int proxy_type = conn->proxy_type;
     int ret;
+
+    static const char *ssl_mode_labels[] = { N_ ("&None (FTP)"), N_ ("&Try SSL"),
+                                             N_ ("SSL &commands only"), N_ ("SSL &all (FTPS)"),
+                                             NULL };
+    static const char *ip_version_labels[] = { N_ ("A&uto"), N_ ("IPv&4"), N_ ("IPv&6"), NULL };
+    static const char *proxy_type_labels[] = { N_ ("Non&e"), N_ ("&HTTP"), N_ ("SOCKS&4"),
+                                               N_ ("SOCKS&5"), NULL };
+
+    if (conn->ip_version == 4)
+        ip_version_idx = 1;
+    else if (conn->ip_version == 6)
+        ip_version_idx = 2;
+    else
+        ip_version_idx = 0;
 
     /* clang-format off */
     quick_widget_t quick_widgets[] = {
-        /* tab buttons */
-        QUICK_TOP_BUTTONS (FALSE, TRUE),
-            QUICK_BUTTON (N_ ("&Basic"), FTP_TAB_BASIC, NULL, NULL),
-            QUICK_BUTTON (N_ ("&Security"), FTP_TAB_SECURITY, NULL, NULL),
-            QUICK_BUTTON (N_ ("&Advanced"), FTP_TAB_ADVANCED, NULL, NULL),
-        /* page content */
-        QUICK_LABELED_INPUT (N_("Connection name:"), input_label_above,
-                            label, "ftp-conn-label",
-                            &label, NULL, FALSE, FALSE, INPUT_COMPLETE_NONE),
-        QUICK_LABELED_INPUT (N_("Host:"), input_label_above,
-                            host, "ftp-conn-host",
-                            &host, NULL, FALSE, FALSE, INPUT_COMPLETE_HOSTNAMES),
-        QUICK_LABELED_INPUT (N_("Port:"), input_label_above,
-                            port_str, "ftp-conn-port",
-                            &port_str, NULL, FALSE, FALSE, INPUT_COMPLETE_NONE),
-        QUICK_LABELED_INPUT (N_("User:"), input_label_above,
-                            user, "ftp-conn-user",
-                            &user, NULL, FALSE, FALSE, INPUT_COMPLETE_NONE),
-        QUICK_LABELED_INPUT (N_("Password:"), input_label_above,
-                            password, "ftp-conn-pass",
-                            &password, NULL, TRUE, TRUE, INPUT_COMPLETE_NONE),
-        QUICK_LABELED_INPUT (N_("Remote path:"), input_label_above,
-                            path, "ftp-conn-path",
-                            &path, NULL, FALSE, FALSE, INPUT_COMPLETE_NONE),
+        QUICK_START_PAGES (NULL),
+        QUICK_PAGE (N_ ("&Basic")),
+            QUICK_LABELED_INPUT (N_("Connection name:"), input_label_above,
+                                label, "ftp-conn-label",
+                                &label, NULL, FALSE, FALSE, INPUT_COMPLETE_NONE),
+            QUICK_LABELED_INPUT (N_("Host:"), input_label_above,
+                                host, "ftp-conn-host",
+                                &host, NULL, FALSE, FALSE, INPUT_COMPLETE_HOSTNAMES),
+            QUICK_LABELED_INPUT (N_("Port:"), input_label_above,
+                                port_str, "ftp-conn-port",
+                                &port_str, NULL, FALSE, FALSE, INPUT_COMPLETE_NONE),
+            QUICK_LABELED_INPUT (N_("User:"), input_label_above,
+                                user, "ftp-conn-user",
+                                &user, NULL, FALSE, FALSE, INPUT_COMPLETE_NONE),
+            QUICK_LABELED_INPUT (N_("Password:"), input_label_above,
+                                password, "ftp-conn-pass",
+                                &password, NULL, TRUE, TRUE, INPUT_COMPLETE_NONE),
+            QUICK_LABELED_INPUT (N_("Remote path:"), input_label_above,
+                                path, "ftp-conn-path",
+                                &path, NULL, FALSE, FALSE, INPUT_COMPLETE_NONE),
+        QUICK_PAGE (N_ ("&Security")),
+            QUICK_START_GROUPBOX (N_("SSL/TLS")),
+                QUICK_RADIO (4, ssl_mode_labels, &ssl_mode, NULL),
+                QUICK_CHECKBOX (N_("&Passive mode"), &passive_mode, NULL),
+            QUICK_STOP_GROUPBOX,
+            QUICK_START_GROUPBOX (N_("Connection")),
+                QUICK_START_COLUMNS,
+                    QUICK_LABELED_INPUT (N_("Connect timeout:"), input_label_above,
+                                        connect_timeout_str, "ftp-conn-ctimeout",
+                                        &connect_timeout_str, NULL, FALSE, FALSE,
+                                        INPUT_COMPLETE_NONE),
+                QUICK_NEXT_COLUMN,
+                    QUICK_LABELED_INPUT (N_("Response timeout:"), input_label_above,
+                                        timeout_str, "ftp-conn-timeout",
+                                        &timeout_str, NULL, FALSE, FALSE, INPUT_COMPLETE_NONE),
+                QUICK_STOP_COLUMNS,
+                QUICK_START_COLUMNS,
+                    QUICK_CHECKBOX (N_("TCP &Keepalive"), &keepalive, NULL),
+                QUICK_NEXT_COLUMN,
+                    QUICK_LABELED_INPUT (N_("Interval:"), input_label_above,
+                                        keepalive_interval_str, "ftp-conn-keepalive",
+                                        &keepalive_interval_str, NULL, FALSE, FALSE,
+                                        INPUT_COMPLETE_NONE),
+                QUICK_STOP_COLUMNS,
+                QUICK_RADIO (3, ip_version_labels, &ip_version_idx, NULL),
+            QUICK_STOP_GROUPBOX,
+        QUICK_PAGE (N_ ("Ad&vanced")),
+            QUICK_START_GROUPBOX (N_("Advanced")),
+                QUICK_LABELED_INPUT (N_("Encoding:"), input_label_above,
+                                    encoding, "ftp-conn-encoding",
+                                    &encoding, NULL, FALSE, FALSE, INPUT_COMPLETE_NONE),
+                QUICK_LABELED_INPUT (N_("Commands after login:"), input_label_above,
+                                    post_cmds, "ftp-conn-postcmds",
+                                    &post_cmds, NULL, FALSE, FALSE, INPUT_COMPLETE_NONE),
+            QUICK_STOP_GROUPBOX,
+            QUICK_START_GROUPBOX (N_("Proxy")),
+                QUICK_RADIO (4, proxy_type_labels, &proxy_type, NULL),
+                QUICK_START_COLUMNS,
+                    QUICK_LABELED_INPUT (N_("Host:"), input_label_above,
+                                        proxy_host, "ftp-conn-phost",
+                                        &proxy_host, NULL, FALSE, FALSE, INPUT_COMPLETE_HOSTNAMES),
+                QUICK_NEXT_COLUMN,
+                    QUICK_LABELED_INPUT (N_("Port:"), input_label_above,
+                                        proxy_port_str, "ftp-conn-pport",
+                                        &proxy_port_str, NULL, FALSE, FALSE, INPUT_COMPLETE_NONE),
+                QUICK_STOP_COLUMNS,
+                QUICK_START_COLUMNS,
+                    QUICK_LABELED_INPUT (N_("User:"), input_label_above,
+                                        proxy_user, "ftp-conn-puser",
+                                        &proxy_user, NULL, FALSE, FALSE, INPUT_COMPLETE_NONE),
+                QUICK_NEXT_COLUMN,
+                    QUICK_LABELED_INPUT (N_("Pass:"), input_label_above,
+                                        proxy_password, "ftp-conn-ppass",
+                                        &proxy_password, NULL, TRUE, TRUE, INPUT_COMPLETE_NONE),
+                QUICK_STOP_COLUMNS,
+            QUICK_STOP_GROUPBOX,
+        QUICK_STOP_PAGES,
         QUICK_BUTTONS_OK_CANCEL,
         QUICK_END,
     };
     /* clang-format on */
 
-    WRect r = { -1, -1, FTP_DLG_HEIGHT, FTP_DLG_WIDTH };
+    WRect r = { -1, -1, 0, FTP_DLG_WIDTH };
 
     quick_dialog_t qdlg = {
         .rect = r,
@@ -1702,7 +1747,14 @@ show_connection_tab_basic (ftp_connection_t *conn)
     ret = quick_dialog (&qdlg);
 
     if (ret != B_CANCEL)
+    {
+        // the helpers take the strings they keep
         ftp_save_page_basic (conn, label, host, port_str, user, password, path);
+        ftp_save_page_security (conn, ssl_mode, passive_mode, connect_timeout_str, timeout_str,
+                                keepalive, keepalive_interval_str, ip_version_idx);
+        ftp_save_page_advanced (conn, encoding, post_cmds, proxy_type, proxy_host, proxy_port_str,
+                                proxy_user, proxy_password);
+    }
     else
     {
         g_free (label);
@@ -1710,185 +1762,6 @@ show_connection_tab_basic (ftp_connection_t *conn)
         g_free (user);
         g_free (path);
         g_free (password);
-    }
-
-    g_free (port_str);
-    return ret;
-}
-
-/* --------------------------------------------------------------------------------------------- */
-/* Connection dialog: Tab 2 - Security & Connection                                              */
-/* --------------------------------------------------------------------------------------------- */
-
-static int
-show_connection_tab_security (ftp_connection_t *conn)
-{
-    char *connect_timeout_str =
-        g_strdup_printf ("%d", conn->connect_timeout > 0 ? conn->connect_timeout : 30);
-    char *timeout_str = g_strdup_printf ("%d", conn->timeout > 0 ? conn->timeout : 300);
-    char *keepalive_interval_str =
-        g_strdup_printf ("%d", conn->keepalive_interval > 0 ? conn->keepalive_interval : 60);
-    gboolean passive_mode = conn->passive_mode;
-    gboolean keepalive = conn->keepalive;
-    int ssl_mode = conn->ssl_mode;
-    int ip_version_idx;
-    int ret;
-
-    static const char *ssl_mode_labels[] = { N_ ("&None (FTP)"), N_ ("&Try SSL"),
-                                             N_ ("SSL &commands only"), N_ ("SSL &all (FTPS)"),
-                                             NULL };
-    static const char *ip_version_labels[] = { N_ ("A&uto"), N_ ("IPv&4"), N_ ("IPv&6"), NULL };
-
-    if (conn->ip_version == 4)
-        ip_version_idx = 1;
-    else if (conn->ip_version == 6)
-        ip_version_idx = 2;
-    else
-        ip_version_idx = 0;
-
-    /* clang-format off */
-    quick_widget_t quick_widgets[] = {
-        /* tab buttons */
-        QUICK_TOP_BUTTONS (FALSE, TRUE),
-            QUICK_BUTTON (N_ ("&Basic"), FTP_TAB_BASIC, NULL, NULL),
-            QUICK_BUTTON (N_ ("&Security"), FTP_TAB_SECURITY, NULL, NULL),
-            QUICK_BUTTON (N_ ("&Advanced"), FTP_TAB_ADVANCED, NULL, NULL),
-        /* page content */
-        QUICK_START_GROUPBOX (N_("SSL/TLS")),
-            QUICK_RADIO (4, ssl_mode_labels, &ssl_mode, NULL),
-            QUICK_CHECKBOX (N_("&Passive mode"), &passive_mode, NULL),
-        QUICK_STOP_GROUPBOX,
-        QUICK_START_GROUPBOX (N_("Connection")),
-            QUICK_START_COLUMNS,
-                QUICK_LABELED_INPUT (N_("Connect timeout:"), input_label_above,
-                                    connect_timeout_str, "ftp-conn-ctimeout",
-                                    &connect_timeout_str, NULL, FALSE, FALSE,
-                                    INPUT_COMPLETE_NONE),
-            QUICK_NEXT_COLUMN,
-                QUICK_LABELED_INPUT (N_("Response timeout:"), input_label_above,
-                                    timeout_str, "ftp-conn-timeout",
-                                    &timeout_str, NULL, FALSE, FALSE, INPUT_COMPLETE_NONE),
-            QUICK_STOP_COLUMNS,
-            QUICK_START_COLUMNS,
-                QUICK_CHECKBOX (N_("TCP &Keepalive"), &keepalive, NULL),
-            QUICK_NEXT_COLUMN,
-                QUICK_LABELED_INPUT (N_("Interval:"), input_label_above,
-                                    keepalive_interval_str, "ftp-conn-keepalive",
-                                    &keepalive_interval_str, NULL, FALSE, FALSE,
-                                    INPUT_COMPLETE_NONE),
-            QUICK_STOP_COLUMNS,
-            QUICK_RADIO (3, ip_version_labels, &ip_version_idx, NULL),
-        QUICK_STOP_GROUPBOX,
-        QUICK_BUTTONS_OK_CANCEL,
-        QUICK_END,
-    };
-    /* clang-format on */
-
-    WRect r = { -1, -1, FTP_DLG_HEIGHT, FTP_DLG_WIDTH };
-
-    quick_dialog_t qdlg = {
-        .rect = r,
-        .title = N_ ("FTP Connection"),
-        .help = "[FTP Plugin]",
-        .help_file = ftp_help_file (),
-        .widgets = quick_widgets,
-        .callback = NULL,
-        .mouse_callback = NULL,
-    };
-
-    ret = quick_dialog_skip (&qdlg, 2);
-
-    if (ret != B_CANCEL)
-        ftp_save_page_security (conn, ssl_mode, passive_mode, connect_timeout_str, timeout_str,
-                                keepalive, keepalive_interval_str, ip_version_idx);
-
-    g_free (connect_timeout_str);
-    g_free (timeout_str);
-    g_free (keepalive_interval_str);
-    return ret;
-}
-
-/* --------------------------------------------------------------------------------------------- */
-/* Connection dialog: Tab 3 - Advanced & Proxy                                                   */
-/* --------------------------------------------------------------------------------------------- */
-
-static int
-show_connection_tab_advanced (ftp_connection_t *conn)
-{
-    char *encoding = g_strdup (conn->encoding != NULL ? conn->encoding : "");
-    char *post_cmds =
-        g_strdup (conn->post_connect_commands != NULL ? conn->post_connect_commands : "");
-    char *proxy_host = g_strdup (conn->proxy_host != NULL ? conn->proxy_host : "");
-    char *proxy_port_str = g_strdup_printf ("%d", conn->proxy_port > 0 ? conn->proxy_port : 0);
-    char *proxy_user = g_strdup (conn->proxy_user != NULL ? conn->proxy_user : "");
-    char *proxy_password = g_strdup (conn->proxy_password != NULL ? conn->proxy_password : "");
-    int proxy_type = conn->proxy_type;
-    int ret;
-
-    static const char *proxy_type_labels[] = { N_ ("Non&e"), N_ ("&HTTP"), N_ ("SOCKS&4"),
-                                               N_ ("SOCKS&5"), NULL };
-
-    /* clang-format off */
-    quick_widget_t quick_widgets[] = {
-        /* tab buttons */
-        QUICK_TOP_BUTTONS (FALSE, TRUE),
-            QUICK_BUTTON (N_ ("&Basic"), FTP_TAB_BASIC, NULL, NULL),
-            QUICK_BUTTON (N_ ("&Security"), FTP_TAB_SECURITY, NULL, NULL),
-            QUICK_BUTTON (N_ ("&Advanced"), FTP_TAB_ADVANCED, NULL, NULL),
-        /* page content */
-        QUICK_START_GROUPBOX (N_("Advanced")),
-            QUICK_LABELED_INPUT (N_("Encoding:"), input_label_above,
-                                encoding, "ftp-conn-encoding",
-                                &encoding, NULL, FALSE, FALSE, INPUT_COMPLETE_NONE),
-            QUICK_LABELED_INPUT (N_("Commands after login:"), input_label_above,
-                                post_cmds, "ftp-conn-postcmds",
-                                &post_cmds, NULL, FALSE, FALSE, INPUT_COMPLETE_NONE),
-        QUICK_STOP_GROUPBOX,
-        QUICK_START_GROUPBOX (N_("Proxy")),
-            QUICK_RADIO (4, proxy_type_labels, &proxy_type, NULL),
-            QUICK_START_COLUMNS,
-                QUICK_LABELED_INPUT (N_("Host:"), input_label_above,
-                                    proxy_host, "ftp-conn-phost",
-                                    &proxy_host, NULL, FALSE, FALSE, INPUT_COMPLETE_HOSTNAMES),
-            QUICK_NEXT_COLUMN,
-                QUICK_LABELED_INPUT (N_("Port:"), input_label_above,
-                                    proxy_port_str, "ftp-conn-pport",
-                                    &proxy_port_str, NULL, FALSE, FALSE, INPUT_COMPLETE_NONE),
-            QUICK_STOP_COLUMNS,
-            QUICK_START_COLUMNS,
-                QUICK_LABELED_INPUT (N_("User:"), input_label_above,
-                                    proxy_user, "ftp-conn-puser",
-                                    &proxy_user, NULL, FALSE, FALSE, INPUT_COMPLETE_NONE),
-            QUICK_NEXT_COLUMN,
-                QUICK_LABELED_INPUT (N_("Pass:"), input_label_above,
-                                    proxy_password, "ftp-conn-ppass",
-                                    &proxy_password, NULL, TRUE, TRUE, INPUT_COMPLETE_NONE),
-            QUICK_STOP_COLUMNS,
-        QUICK_STOP_GROUPBOX,
-        QUICK_BUTTONS_OK_CANCEL,
-        QUICK_END,
-    };
-    /* clang-format on */
-
-    WRect r = { -1, -1, FTP_DLG_HEIGHT, FTP_DLG_WIDTH };
-
-    quick_dialog_t qdlg = {
-        .rect = r,
-        .title = N_ ("FTP Connection"),
-        .help = "[FTP Plugin]",
-        .help_file = ftp_help_file (),
-        .widgets = quick_widgets,
-        .callback = NULL,
-        .mouse_callback = NULL,
-    };
-
-    ret = quick_dialog_skip (&qdlg, 3);
-
-    if (ret != B_CANCEL)
-        ftp_save_page_advanced (conn, encoding, post_cmds, proxy_type, proxy_host, proxy_port_str,
-                                proxy_user, proxy_password);
-    else
-    {
         g_free (encoding);
         g_free (post_cmds);
         g_free (proxy_host);
@@ -1896,69 +1769,13 @@ show_connection_tab_advanced (ftp_connection_t *conn)
         g_free (proxy_password);
     }
 
+    g_free (port_str);
+    g_free (connect_timeout_str);
+    g_free (timeout_str);
+    g_free (keepalive_interval_str);
     g_free (proxy_port_str);
-    return ret;
-}
 
-/* --------------------------------------------------------------------------------------------- */
-/* Connection dialog: tab loop                                                                   */
-/* --------------------------------------------------------------------------------------------- */
-
-static gboolean
-show_connection_dialog (ftp_connection_t *conn)
-{
-    ftp_connection_t *backup;
-    int current_tab = FTP_TAB_BASIC;
-
-    backup = ftp_connection_dup (conn);
-
-    while (TRUE)
-    {
-        int ret;
-
-        switch (current_tab)
-        {
-        case FTP_TAB_BASIC:
-            ret = show_connection_tab_basic (conn);
-            break;
-        case FTP_TAB_SECURITY:
-            ret = show_connection_tab_security (conn);
-            break;
-        case FTP_TAB_ADVANCED:
-            ret = show_connection_tab_advanced (conn);
-            break;
-        default:
-            ret = show_connection_tab_basic (conn);
-            break;
-        }
-
-        if (ret == B_ENTER)
-        {
-            /* OK - accept all changes */
-            ftp_connection_free (backup);
-            return TRUE;
-        }
-
-        if (ret == B_CANCEL)
-        {
-            /* Cancel - rollback all changes */
-            ftp_connection_copy_from (conn, backup);
-            ftp_connection_free (backup);
-            return FALSE;
-        }
-
-        /* Tab switch - values already saved to conn by the page function */
-        if (ret >= FTP_TAB_BASIC && ret <= FTP_TAB_ADVANCED)
-        {
-            current_tab = ret;
-            continue;
-        }
-
-        /* unknown return code - treat as cancel */
-        ftp_connection_copy_from (conn, backup);
-        ftp_connection_free (backup);
-        return FALSE;
-    }
+    return ret != B_CANCEL;
 }
 
 /* --------------------------------------------------------------------------------------------- */
