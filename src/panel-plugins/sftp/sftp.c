@@ -315,35 +315,6 @@ sftp_connection_dup (const sftp_connection_t *src)
 
 /* --------------------------------------------------------------------------------------------- */
 
-static void
-sftp_connection_copy_from (sftp_connection_t *dst, const sftp_connection_t *src)
-{
-    g_free (dst->label);
-    g_free (dst->host);
-    g_free (dst->user);
-    g_free (dst->path);
-    g_free (dst->password);
-    g_free (dst->pubkey);
-    g_free (dst->privkey);
-
-    dst->label = g_strdup (src->label);
-    dst->host = g_strdup (src->host);
-    dst->port = src->port;
-    dst->user = g_strdup (src->user);
-    dst->path = g_strdup (src->path);
-    dst->password = g_strdup (src->password);
-    dst->pubkey = g_strdup (src->pubkey);
-    dst->privkey = g_strdup (src->privkey);
-    dst->use_agent = src->use_agent;
-    dst->timeout = src->timeout;
-    dst->connect_timeout = src->connect_timeout;
-    dst->keepalive = src->keepalive;
-    dst->keepalive_interval = src->keepalive_interval;
-    dst->ip_version = src->ip_version;
-}
-
-/* --------------------------------------------------------------------------------------------- */
-
 static char *
 get_connections_file_path (void)
 {
@@ -1393,11 +1364,7 @@ sftp_reload_entries (sftp_data_t *data)
 
 /* --------------------------------------------------------------------------------------------- */
 
-#define SFTP_TAB_BASIC      (B_USER + 0)
-#define SFTP_TAB_CONNECTION (B_USER + 1)
-
-#define SFTP_DLG_HEIGHT     26
-#define SFTP_DLG_WIDTH      56
+#define SFTP_DLG_WIDTH 56
 
 /* --------------------------------------------------------------------------------------------- */
 
@@ -1461,99 +1428,24 @@ sftp_save_page_connection (sftp_connection_t *conn, const char *connect_timeout_
 }
 
 /* --------------------------------------------------------------------------------------------- */
-/* Connection dialog: Tab 1 - Basic                                                              */
+/* Connection dialog                                                                             */
 /* --------------------------------------------------------------------------------------------- */
 
-static int
-show_connection_tab_basic (sftp_connection_t *conn)
+static gboolean
+show_connection_dialog (sftp_connection_t *conn)
 {
+    // Basic
     char *label = g_strdup (conn->label != NULL ? conn->label : "");
     char *host = g_strdup (conn->host != NULL ? conn->host : "");
     char *port_str = g_strdup_printf ("%d", conn->port > 0 ? conn->port : SFTP_DEFAULT_PORT);
     char *user = g_strdup (conn->user != NULL ? conn->user : "");
     char *path = g_strdup (conn->path != NULL ? conn->path : "/");
     char *password = g_strdup (conn->password != NULL ? conn->password : "");
+    // Authentication
     char *pubkey = g_strdup (conn->pubkey != NULL ? conn->pubkey : "");
     char *privkey = g_strdup (conn->privkey != NULL ? conn->privkey : "");
     gboolean use_agent = conn->use_agent;
-    int ret;
-
-    /* clang-format off */
-    quick_widget_t quick_widgets[] = {
-        /* tab buttons */
-        QUICK_TOP_BUTTONS (FALSE, TRUE),
-            QUICK_BUTTON (N_ ("&Basic"), SFTP_TAB_BASIC, NULL, NULL),
-            QUICK_BUTTON (N_ ("&Connection"), SFTP_TAB_CONNECTION, NULL, NULL),
-        /* page content */
-        QUICK_LABELED_INPUT (N_("Connection name:"), input_label_above,
-                            label, "sftp-conn-label",
-                            &label, NULL, FALSE, FALSE, INPUT_COMPLETE_NONE),
-        QUICK_LABELED_INPUT (N_("Host:"), input_label_above,
-                            host, "sftp-conn-host",
-                            &host, NULL, FALSE, FALSE, INPUT_COMPLETE_HOSTNAMES),
-        QUICK_LABELED_INPUT (N_("Port:"), input_label_above,
-                            port_str, "sftp-conn-port",
-                            &port_str, NULL, FALSE, FALSE, INPUT_COMPLETE_NONE),
-        QUICK_LABELED_INPUT (N_("User:"), input_label_above,
-                            user, "sftp-conn-user",
-                            &user, NULL, FALSE, FALSE, INPUT_COMPLETE_NONE),
-        QUICK_LABELED_INPUT (N_("Password:"), input_label_above,
-                            password, "sftp-conn-pass",
-                            &password, NULL, TRUE, TRUE, INPUT_COMPLETE_NONE),
-        QUICK_LABELED_INPUT (N_("Remote path:"), input_label_above,
-                            path, "sftp-conn-path",
-                            &path, NULL, FALSE, FALSE, INPUT_COMPLETE_NONE),
-        QUICK_LABELED_INPUT (N_("Public key file:"), input_label_above,
-                            pubkey, "sftp-conn-pubkey",
-                            &pubkey, NULL, FALSE, FALSE, INPUT_COMPLETE_FILENAMES),
-        QUICK_LABELED_INPUT (N_("Private key file:"), input_label_above,
-                            privkey, "sftp-conn-privkey",
-                            &privkey, NULL, FALSE, FALSE, INPUT_COMPLETE_FILENAMES),
-        QUICK_CHECKBOX (N_("Use SSH &agent"), &use_agent, NULL),
-        QUICK_BUTTONS_OK_CANCEL,
-        QUICK_END,
-    };
-    /* clang-format on */
-
-    WRect r = { -1, -1, SFTP_DLG_HEIGHT, SFTP_DLG_WIDTH };
-
-    quick_dialog_t qdlg = {
-        .rect = r,
-        .title = N_ ("SFTP Connection"),
-        .help = "[SFTP Plugin]",
-        .help_file = sftp_help_file (),
-        .widgets = quick_widgets,
-        .callback = NULL,
-        .mouse_callback = NULL,
-    };
-
-    ret = quick_dialog (&qdlg);
-
-    if (ret != B_CANCEL)
-        sftp_save_page_basic (conn, label, host, port_str, user, password, path, pubkey, privkey,
-                              use_agent);
-    else
-    {
-        g_free (label);
-        g_free (host);
-        g_free (user);
-        g_free (path);
-        g_free (password);
-        g_free (pubkey);
-        g_free (privkey);
-    }
-
-    g_free (port_str);
-    return ret;
-}
-
-/* --------------------------------------------------------------------------------------------- */
-/* Connection dialog: Tab 2 - Connection                                                         */
-/* --------------------------------------------------------------------------------------------- */
-
-static int
-show_connection_tab_connection (sftp_connection_t *conn)
-{
+    // Connection
     char *connect_timeout_str =
         g_strdup_printf ("%d", conn->connect_timeout > 0 ? conn->connect_timeout : 10);
     char *timeout_str = g_strdup_printf ("%d", conn->timeout > 0 ? conn->timeout : 30);
@@ -1574,42 +1466,67 @@ show_connection_tab_connection (sftp_connection_t *conn)
 
     /* clang-format off */
     quick_widget_t quick_widgets[] = {
-        /* tab buttons */
-        QUICK_TOP_BUTTONS (FALSE, TRUE),
-            QUICK_BUTTON (N_ ("&Basic"), SFTP_TAB_BASIC, NULL, NULL),
-            QUICK_BUTTON (N_ ("&Connection"), SFTP_TAB_CONNECTION, NULL, NULL),
-        /* page content */
-        QUICK_START_GROUPBOX (N_("Timeouts")),
-            QUICK_START_COLUMNS,
-                QUICK_LABELED_INPUT (N_("Connect timeout:"), input_label_above,
-                                    connect_timeout_str, "sftp-conn-ctimeout",
-                                    &connect_timeout_str, NULL, FALSE, FALSE,
-                                    INPUT_COMPLETE_NONE),
-            QUICK_NEXT_COLUMN,
-                QUICK_LABELED_INPUT (N_("Session timeout:"), input_label_above,
-                                    timeout_str, "sftp-conn-timeout",
-                                    &timeout_str, NULL, FALSE, FALSE, INPUT_COMPLETE_NONE),
-            QUICK_STOP_COLUMNS,
-        QUICK_STOP_GROUPBOX,
-        QUICK_START_GROUPBOX (N_("Keepalive")),
-            QUICK_START_COLUMNS,
-                QUICK_CHECKBOX (N_("SSH &Keepalive"), &keepalive, NULL),
-            QUICK_NEXT_COLUMN,
-                QUICK_LABELED_INPUT (N_("Interval:"), input_label_above,
-                                    keepalive_interval_str, "sftp-conn-keepalive",
-                                    &keepalive_interval_str, NULL, FALSE, FALSE,
-                                    INPUT_COMPLETE_NONE),
-            QUICK_STOP_COLUMNS,
-        QUICK_STOP_GROUPBOX,
-        QUICK_START_GROUPBOX (N_("IP version")),
-            QUICK_RADIO (3, ip_version_labels, &ip_version_idx, NULL),
-        QUICK_STOP_GROUPBOX,
+        QUICK_START_PAGES (NULL),
+        QUICK_PAGE (N_ ("&Basic")),
+            QUICK_LABELED_INPUT (N_("Connection name:"), input_label_above,
+                                label, "sftp-conn-label",
+                                &label, NULL, FALSE, FALSE, INPUT_COMPLETE_NONE),
+            QUICK_LABELED_INPUT (N_("Host:"), input_label_above,
+                                host, "sftp-conn-host",
+                                &host, NULL, FALSE, FALSE, INPUT_COMPLETE_HOSTNAMES),
+            QUICK_LABELED_INPUT (N_("Port:"), input_label_above,
+                                port_str, "sftp-conn-port",
+                                &port_str, NULL, FALSE, FALSE, INPUT_COMPLETE_NONE),
+            QUICK_LABELED_INPUT (N_("User:"), input_label_above,
+                                user, "sftp-conn-user",
+                                &user, NULL, FALSE, FALSE, INPUT_COMPLETE_NONE),
+            QUICK_LABELED_INPUT (N_("Password:"), input_label_above,
+                                password, "sftp-conn-pass",
+                                &password, NULL, TRUE, TRUE, INPUT_COMPLETE_NONE),
+            QUICK_LABELED_INPUT (N_("Remote path:"), input_label_above,
+                                path, "sftp-conn-path",
+                                &path, NULL, FALSE, FALSE, INPUT_COMPLETE_NONE),
+        QUICK_PAGE (N_ ("Au&thentication")),
+            QUICK_LABELED_INPUT (N_("Public key file:"), input_label_above,
+                                pubkey, "sftp-conn-pubkey",
+                                &pubkey, NULL, FALSE, FALSE, INPUT_COMPLETE_FILENAMES),
+            QUICK_LABELED_INPUT (N_("Private key file:"), input_label_above,
+                                privkey, "sftp-conn-privkey",
+                                &privkey, NULL, FALSE, FALSE, INPUT_COMPLETE_FILENAMES),
+            QUICK_CHECKBOX (N_("Use SSH &agent"), &use_agent, NULL),
+        QUICK_PAGE (N_ ("Co&nnection")),
+            QUICK_START_GROUPBOX (N_("Timeouts")),
+                QUICK_START_COLUMNS,
+                    QUICK_LABELED_INPUT (N_("Connect timeout:"), input_label_above,
+                                        connect_timeout_str, "sftp-conn-ctimeout",
+                                        &connect_timeout_str, NULL, FALSE, FALSE,
+                                        INPUT_COMPLETE_NONE),
+                QUICK_NEXT_COLUMN,
+                    QUICK_LABELED_INPUT (N_("Session timeout:"), input_label_above,
+                                        timeout_str, "sftp-conn-timeout",
+                                        &timeout_str, NULL, FALSE, FALSE, INPUT_COMPLETE_NONE),
+                QUICK_STOP_COLUMNS,
+            QUICK_STOP_GROUPBOX,
+            QUICK_START_GROUPBOX (N_("Keepalive")),
+                QUICK_START_COLUMNS,
+                    QUICK_CHECKBOX (N_("SSH &Keepalive"), &keepalive, NULL),
+                QUICK_NEXT_COLUMN,
+                    QUICK_LABELED_INPUT (N_("Interval:"), input_label_above,
+                                        keepalive_interval_str, "sftp-conn-keepalive",
+                                        &keepalive_interval_str, NULL, FALSE, FALSE,
+                                        INPUT_COMPLETE_NONE),
+                QUICK_STOP_COLUMNS,
+            QUICK_STOP_GROUPBOX,
+            QUICK_START_GROUPBOX (N_("IP version")),
+                QUICK_RADIO (3, ip_version_labels, &ip_version_idx, NULL),
+            QUICK_STOP_GROUPBOX,
+        QUICK_STOP_PAGES,
         QUICK_BUTTONS_OK_CANCEL,
         QUICK_END,
     };
     /* clang-format on */
 
-    WRect r = { -1, -1, SFTP_DLG_HEIGHT, SFTP_DLG_WIDTH };
+    WRect r = { -1, -1, 0, SFTP_DLG_WIDTH };
 
     quick_dialog_t qdlg = {
         .rect = r,
@@ -1621,74 +1538,33 @@ show_connection_tab_connection (sftp_connection_t *conn)
         .mouse_callback = NULL,
     };
 
-    ret = quick_dialog_skip (&qdlg, 2);
+    ret = quick_dialog (&qdlg);
 
     if (ret != B_CANCEL)
+    {
+        // the helper takes the strings it keeps
+        sftp_save_page_basic (conn, label, host, port_str, user, password, path, pubkey, privkey,
+                              use_agent);
         sftp_save_page_connection (conn, connect_timeout_str, timeout_str, keepalive,
                                    keepalive_interval_str, ip_version_idx);
+    }
+    else
+    {
+        g_free (label);
+        g_free (host);
+        g_free (user);
+        g_free (path);
+        g_free (password);
+        g_free (pubkey);
+        g_free (privkey);
+    }
 
+    g_free (port_str);
     g_free (connect_timeout_str);
     g_free (timeout_str);
     g_free (keepalive_interval_str);
-    return ret;
-}
 
-/* --------------------------------------------------------------------------------------------- */
-/* Connection dialog: tab loop                                                                   */
-/* --------------------------------------------------------------------------------------------- */
-
-static gboolean
-show_connection_dialog (sftp_connection_t *conn)
-{
-    sftp_connection_t *backup;
-    int current_tab = SFTP_TAB_BASIC;
-
-    backup = sftp_connection_dup (conn);
-
-    while (TRUE)
-    {
-        int ret;
-
-        switch (current_tab)
-        {
-        case SFTP_TAB_BASIC:
-            ret = show_connection_tab_basic (conn);
-            break;
-        case SFTP_TAB_CONNECTION:
-            ret = show_connection_tab_connection (conn);
-            break;
-        default:
-            ret = show_connection_tab_basic (conn);
-            break;
-        }
-
-        if (ret == B_ENTER)
-        {
-            /* OK - accept all changes */
-            sftp_connection_free (backup);
-            return TRUE;
-        }
-
-        if (ret == B_CANCEL)
-        {
-            /* Cancel - rollback all changes */
-            sftp_connection_copy_from (conn, backup);
-            sftp_connection_free (backup);
-            return FALSE;
-        }
-
-        /* Tab switch - values already saved to conn by the page function */
-        if (ret >= SFTP_TAB_BASIC && ret <= SFTP_TAB_CONNECTION)
-        {
-            current_tab = ret;
-            continue;
-        }
-
-        /* unknown return code - treat as cancel */
-        sftp_connection_copy_from (conn, backup);
-        sftp_connection_free (backup);
-        return FALSE;
-    }
+    return ret != B_CANCEL;
 }
 
 /* --------------------------------------------------------------------------------------------- */
