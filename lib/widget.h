@@ -34,6 +34,7 @@ typedef struct WGroup WGroup;
 #include "lib/widget/listbox.h"
 #include "lib/widget/menu.h"
 #include "lib/widget/radio.h"
+#include "lib/widget/tabset.h"
 #include "lib/widget/input.h"
 #include "lib/widget/listbox-window.h"
 #include "lib/widget/quick.h"
