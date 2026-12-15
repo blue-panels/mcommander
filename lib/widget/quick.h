@@ -225,6 +225,47 @@
         },                                                                                         \
     }
 
+/* Pages with a row of tabs above them: QUICK_START_PAGES, a QUICK_PAGE before the widgets of each
+   page, QUICK_STOP_PAGES. A dialog has one block of pages at most; @id_ gets the id of the WPages. */
+#define QUICK_START_PAGES(id_)                                                                     \
+    {                                                                                              \
+        .widget_type = quick_start_pages,                                                          \
+        .options = WOP_DEFAULT,                                                                    \
+        .pos_flags = WPOS_KEEP_DEFAULT,                                                            \
+        .id = id_,                                                                                 \
+        .u = {                                                                                     \
+            .page = {                                                                              \
+                .title = NULL,                                                                     \
+            },                                                                                     \
+        },                                                                                         \
+    }
+
+#define QUICK_PAGE(t)                                                                              \
+    {                                                                                              \
+        .widget_type = quick_page,                                                                 \
+        .options = WOP_DEFAULT,                                                                    \
+        .pos_flags = WPOS_KEEP_DEFAULT,                                                            \
+        .id = NULL,                                                                                \
+        .u = {                                                                                     \
+            .page = {                                                                              \
+                .title = t,                                                                        \
+            },                                                                                     \
+        },                                                                                         \
+    }
+
+#define QUICK_STOP_PAGES                                                                           \
+    {                                                                                              \
+        .widget_type = quick_stop_pages,                                                           \
+        .options = WOP_DEFAULT,                                                                    \
+        .pos_flags = WPOS_KEEP_DEFAULT,                                                            \
+        .id = NULL,                                                                                \
+        .u = {                                                                                     \
+            .page = {                                                                              \
+                .title = NULL,                                                                     \
+            },                                                                                     \
+        },                                                                                         \
+    }
+
 #define QUICK_BUTTONS_OK_CANCEL                                                                    \
     QUICK_START_BUTTONS (TRUE, TRUE),                                                              \
         QUICK_BUTTON (_ ("&OK"), B_ENTER, NULL, NULL),                                             \
@@ -265,7 +306,10 @@ typedef enum
     quick_next_column = 10,
     quick_stop_columns = 11,
     quick_buttons = 12,
-    quick_top_buttons = 13
+    quick_top_buttons = 13,
+    quick_start_pages = 14,
+    quick_page = 15,
+    quick_stop_pages = 16
 } quick_t;
 
 typedef enum
@@ -343,6 +387,11 @@ struct quick_widget_t
             gboolean space;
             gboolean line;
         } separator;
+
+        struct
+        {
+            const char *title;
+        } page;
     } u;
 };
 
