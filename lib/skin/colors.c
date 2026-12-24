@@ -52,6 +52,10 @@ static const mc_skin_fallback_t fallbacks[] = {
     { "core", "permexec", "brightgreen", NULL, NULL, NULL },
     { "core", "permspecial", "brightmagenta", NULL, NULL, NULL },
     { "core", "permnone", "gray", NULL, NULL, NULL },
+    // a field of several lines looks as one of a single line does, unless the skin tells
+    { "core", "textarea", NULL, "core", "input", NULL },
+    { "core", "textareaunchanged", NULL, "core", "inputunchanged", NULL },
+    { "core", "textareamark", NULL, "core", "inputmark", NULL },
     // the selected row turned inside out is visible on any skin
     { "dialog", "dcellfocus", NULL, "dialog", "dselfocus", "reverse" },
     // a merge has no removed lines, so their color is free for the conflicts
@@ -370,6 +374,9 @@ mc_skin_color_cache_init (void)
     CORE_COMMAND_HISTORY_COLOR = mc_skin_color_get ("core", "commandhistory");
     CORE_INPUT_MARK_COLOR = mc_skin_color_get ("core", "inputmark");
     CORE_INPUT_UNCHANGED_COLOR = mc_skin_color_get ("core", "inputunchanged");
+    CORE_TEXTAREA_COLOR = mc_skin_color_get ("core", "textarea");
+    CORE_TEXTAREA_UNCHANGED_COLOR = mc_skin_color_get ("core", "textareaunchanged");
+    CORE_TEXTAREA_MARK_COLOR = mc_skin_color_get ("core", "textareamark");
 
     HELP_NORMAL_COLOR = mc_skin_color_get ("help", "_default_");
     HELP_ITALIC_COLOR = mc_skin_color_get ("help", "helpitalic");

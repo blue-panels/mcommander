@@ -135,13 +135,18 @@
 #define FILEHIGHLIGHT_DEFAULT_COLOR  mc_skin_color__cache[78]
 
 /* permission bits, one color per kind of bit */
-#define CORE_PERM_READ_COLOR      mc_skin_color__cache[84]
-#define CORE_PERM_WRITE_COLOR     mc_skin_color__cache[85]
-#define CORE_PERM_EXEC_COLOR      mc_skin_color__cache[86]
-#define CORE_PERM_SPECIAL_COLOR   mc_skin_color__cache[87]
-#define CORE_PERM_NONE_COLOR      mc_skin_color__cache[88]
+#define CORE_PERM_READ_COLOR    mc_skin_color__cache[84]
+#define CORE_PERM_WRITE_COLOR   mc_skin_color__cache[85]
+#define CORE_PERM_EXEC_COLOR    mc_skin_color__cache[86]
+#define CORE_PERM_SPECIAL_COLOR mc_skin_color__cache[87]
+#define CORE_PERM_NONE_COLOR    mc_skin_color__cache[88]
 
-#define MC_SKIN_COLOR_CACHE_COUNT 95
+/* the input fields of several lines */
+#define CORE_TEXTAREA_COLOR           mc_skin_color__cache[95]
+#define CORE_TEXTAREA_UNCHANGED_COLOR mc_skin_color__cache[96]
+#define CORE_TEXTAREA_MARK_COLOR      mc_skin_color__cache[97]
+
+#define MC_SKIN_COLOR_CACHE_COUNT     98
 
 /*** enums ***************************************************************************************/
 
