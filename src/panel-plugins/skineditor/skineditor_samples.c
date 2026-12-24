@@ -189,6 +189,17 @@ draw_input (WSkinSample *s, const WRect *r)
     F (7, 0, 1, r->cols, "core", "_default_");
     T (7, 1, "core", "_default_", "$ make install");
     T (7, r->cols - 4, "core", "commandhistory", "[^]");
+
+    T (9, 1, "dialog", "_default_", "Text:");
+    F (9, 8, 2, w, "core", "textarea");
+    T (9, 9, "core", "textarea", "some ");
+    T (9, 14, "core", "textareamark", "selected");
+    T (9, 22, "core", "textarea", " text");
+    T (10, 9, "core", "textarea", "of two lines");
+
+    T (12, 1, "dialog", "_default_", "Other:");
+    F (12, 8, 2, w, "core", "textareaunchanged");
+    T (12, 9, "core", "textareaunchanged", "without the focus");
 }
 
 /* --------------------------------------------------------------------------------------------- */
@@ -199,8 +210,9 @@ dialog_like (WSkinSample *s, const WRect *r, const char *g, const char *k_frame,
              const char *k_hotnormal, const char *title, const char *text, const char *ok,
              const char *cancel)
 {
+    const gboolean is_dialog = strcmp (g, "dialog") == 0;
     int w = r->cols - 6;
-    int h = MIN (10, r->lines - 2);
+    int h = MIN (is_dialog ? 13 : 10, r->lines - 2);
 
     F (0, 0, r->lines, r->cols, "core", "_default_");
     F (1, 2, h, w, g, "_default_");
@@ -211,11 +223,20 @@ dialog_like (WSkinSample *s, const WRect *r, const char *g, const char *k_frame,
     T (3, 4, g, "_default_", text);
     F (4, 4, 1, w - 4, "core", "input");
     T (4, 5, "core", "input", "/home/user/backup/");
-    if (strcmp (g, "dialog") == 0)
+    if (is_dialog)
     {
         line (s, 6, 4, w - 4, g, "dselfocus", " item one, list focused");
         T (6, 4 + w - 8, g, "dcellfocus", "[x]");
         line (s, 7, 4, w - 4, g, "dselnormal", " item two, list not focused");
+        // a pane too low for it has the buttons there
+        if (h == 13)
+        {
+            F (9, 4, 2, w - 4, "core", "textarea");
+            T (9, 5, "core", "textarea", "some ");
+            T (9, 10, "core", "textareamark", "selected");
+            T (9, 18, "core", "textarea", " text");
+            T (10, 5, "core", "textarea", "of two lines");
+        }
     }
     H (h - 1, 6, g, k_focus, k_hotfocus, ok);
     H (h - 1, 6 + str_term_width1 (ok) + 2, g, "_default_", k_hotnormal, cancel);

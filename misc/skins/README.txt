@@ -73,6 +73,11 @@ applies individually to each of these three properties.
         inputunchanged
             Input text before first modification or cursor movement
 
+        textarea, textareaunchanged, textareamark
+            The same for the input fields of several lines: the text, the text
+            of a field without the focus, the selected text. A skin that does
+            not name one of them gets input, inputunchanged or inputmark
+
         disabled
             Disabled UI elements, e.g. in Find File and some Options dialogs
 

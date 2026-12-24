@@ -238,6 +238,14 @@ START_TEST (test_engine_fallbacks)
     ck_assert_str_eq (e->effective[SKINEDIT_PART_BG], "blue");
     ck_assert_ptr_null (e->effective[SKINEDIT_PART_ATTRS]);
 
+    /* a field of several lines is as one of a single line */
+    e = skinedit_model_find (model, "core", "textareaunchanged");
+    ck_assert_ptr_nonnull (e);
+    ck_assert_int_eq (e->src[SKINEDIT_PART_BG], SKINEDIT_SRC_FALLBACK);
+    ck_assert_str_eq (
+        e->effective[SKINEDIT_PART_BG],
+        skinedit_model_find (model, "core", "inputunchanged")->effective[SKINEDIT_PART_BG]);
+
     /* [viewer] is absent here, so the viewer default is core's */
     e = skinedit_model_find (model, "mctree", "marker");
     ck_assert_int_eq (e->src[SKINEDIT_PART_FG], SKINEDIT_SRC_FALLBACK);
