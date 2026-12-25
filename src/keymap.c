@@ -61,6 +61,7 @@ GArray *menu_keymap = NULL;
 GArray *input_keymap = NULL;
 GArray *listbox_keymap = NULL;
 GArray *radio_keymap = NULL;
+GArray *tabset_keymap = NULL;
 GArray *tree_keymap = NULL;
 GArray *help_keymap = NULL;
 #ifdef ENABLE_EXT2FS_ATTR
@@ -288,6 +289,8 @@ static const global_keymap_ini_t default_dialog_keymap[] = {
     { "Help", "f1" },
     { "Suspend", "ctrl-z" },
     { "Refresh", "ctrl-l" },
+    { "PageNext", "ctrl-pgdn" },
+    { "PagePrev", "ctrl-pgup" },
     { "ScreenList", "alt-prime" },
     { "ScreenNext", "alt-rbrace" },
     { "ScreenPrev", "alt-lbrace" },
@@ -384,6 +387,20 @@ static const global_keymap_ini_t default_radio_keymap[] = {
     { "Top", "home; alt-lt; a1" },
     { "Bottom", "end; alt-gt; c1" },
     { "Select", "space" },
+    {
+        NULL,
+        NULL,
+    },
+};
+
+/* tabset */
+static const global_keymap_ini_t default_tabset_keymap[] = {
+    { "Left", "left" },
+    { "Right", "right" },
+    { "Up", "up" },
+    { "Down", "down" },
+    { "Top", "home; alt-lt; a1" },
+    { "Bottom", "end; alt-gt; c1" },
     {
         NULL,
         NULL,
@@ -994,6 +1011,7 @@ create_default_keymap (void)
     create_default_keymap_section (keymap, KEYMAP_SECTION_INPUT, default_input_keymap);
     create_default_keymap_section (keymap, KEYMAP_SECTION_LISTBOX, default_listbox_keymap);
     create_default_keymap_section (keymap, KEYMAP_SECTION_RADIO, default_radio_keymap);
+    create_default_keymap_section (keymap, KEYMAP_SECTION_TABSET, default_tabset_keymap);
     create_default_keymap_section (keymap, KEYMAP_SECTION_TREE, default_tree_keymap);
     create_default_keymap_section (keymap, KEYMAP_SECTION_HELP, default_help_keymap);
 #ifdef ENABLE_EXT2FS_ATTR
@@ -1523,6 +1541,7 @@ keymap_load (gboolean load_from_file)
         LOAD_KEYMAP (INPUT, input);
         LOAD_KEYMAP (LISTBOX, listbox);
         LOAD_KEYMAP (RADIO, radio);
+        LOAD_KEYMAP (TABSET, tabset);
         LOAD_KEYMAP (TREE, tree);
         LOAD_KEYMAP (HELP, help);
 #ifdef ENABLE_EXT2FS_ATTR
@@ -1556,6 +1575,7 @@ keymap_load (gboolean load_from_file)
     SET_MAP (input);
     SET_MAP (listbox);
     SET_MAP (radio);
+    SET_MAP (tabset);
     SET_MAP (tree);
     SET_MAP (help);
 #ifdef ENABLE_EXT2FS_ATTR
@@ -1605,6 +1625,7 @@ keymap_free (void)
     FREE_KEYMAP (input);
     FREE_KEYMAP (listbox);
     FREE_KEYMAP (radio);
+    FREE_KEYMAP (tabset);
     FREE_KEYMAP (tree);
     FREE_KEYMAP (help);
 #ifdef ENABLE_EXT2FS_ATTR
@@ -1664,6 +1685,7 @@ keymap_save_old_maps (void)
     SAVE_MAP (menu);
     SAVE_MAP (radio);
     SAVE_MAP (tree);
+    SAVE_MAP (tabset);
 #undef SAVE_MAP
 }
 
@@ -1690,6 +1712,8 @@ keymap_fill_new_maps (void)
         keymap_old_maps[i++].new_map = radio_map;
     if (i < keymap_old_count)
         keymap_old_maps[i++].new_map = tree_map;
+    if (i < keymap_old_count)
+        keymap_old_maps[i++].new_map = tabset_map;
 }
 
 static void

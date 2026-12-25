@@ -62,8 +62,7 @@ cb_ret_t
 button_default_callback (Widget *w, Widget *sender, widget_msg_t msg, int parm, void *data)
 {
     WButton *b = BUTTON (w);
-    WGroup *g = w->owner;
-    WDialog *h = DIALOG (g);
+    WDialog *h = widget_get_dialog (w);
     int off = 0;
 
     switch (msg)
@@ -75,7 +74,7 @@ button_default_callback (Widget *w, Widget *sender, widget_msg_t msg, int parm, 
          * when hotkeys are sent to all widgets before the key is
          * handled by the current widget.
          */
-        if (parm == '\n' && WIDGET (g->current->data) == w)
+        if (parm == '\n' && group_widget_is_current (w))
         {
             send_message (w, sender, MSG_KEY, ' ', data);
             return MSG_HANDLED;

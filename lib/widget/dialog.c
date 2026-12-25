@@ -137,6 +137,18 @@ dlg_execute_cmd (WDialog *h, long command)
         }
         break;
 
+    case CK_PageNext:
+    case CK_PagePrev:
+    {
+        Widget *pages = widget_find_by_type (WIDGET (h), pages_callback);
+
+        if (pages != NULL)
+            pages_step (PAGES (pages), command == CK_PageNext);
+        else
+            ret = MSG_NOT_HANDLED;
+        break;
+    }
+
     case CK_Up:
     case CK_Left:
         group_select_prev_widget (g);
@@ -528,6 +540,28 @@ void
 dlg_close (WDialog *h)
 {
     widget_set_state (WIDGET (h), WST_CLOSED, TRUE);
+}
+
+/* --------------------------------------------------------------------------------------------- */
+/**
+ * Get the dialog of a widget: the group at the top of its owners. A widget may live in a group
+ * inside the dialog, so its owner is not always the dialog.
+ *
+ * @param w widget
+ *
+ * @return the dialog (the dialog itself for a dialog), or NULL for a widget in no group
+ */
+
+WDialog *
+widget_get_dialog (const Widget *w)
+{
+    if (w == NULL || w->owner == NULL)
+        return NULL;
+
+    while (!widget_is_top (w))
+        w = CONST_WIDGET (w->owner);
+
+    return DIALOG (w);
 }
 
 /* --------------------------------------------------------------------------------------------- */

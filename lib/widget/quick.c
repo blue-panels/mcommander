@@ -51,6 +51,7 @@ typedef struct
 {
     Widget *widget;
     quick_widget_t *quick_widget;
+    int page;  // the page the widget is on, -1 for none
 } quick_widget_item_t;
 
 /*** forward declarations (file scope functions) *************************************************/
@@ -79,9 +80,12 @@ quick_create_input (int y, int x, const quick_widget_t *qw)
 
 static void
 quick_create_labeled_input (GArray *widgets, int *y, int x, quick_widget_t *quick_widget,
-                            int *width)
+                            int *width, int page)
 {
     quick_widget_item_t in, label;
+
+    in.page = page;
+    label.page = page;
 
     label.quick_widget = g_new0 (quick_widget_t, 1);
     label.quick_widget->widget_type = quick_label;
@@ -159,7 +163,6 @@ quick_dialog_skip (quick_dialog_t *quick_dlg, int nskip)
 {
     int len;
     int blen = 0;
-    int top_blen = 0;
     int x, y;        // current positions
     int y1 = 0;      // bottom of 1st column in case of two columns
     int y2 = -1;     // start of two columns
@@ -168,8 +171,6 @@ quick_dialog_skip (quick_dialog_t *quick_dlg, int nskip)
     gboolean have_groupbox = FALSE;
     gboolean two_columns = FALSE;
     gboolean put_buttons = FALSE;
-    gboolean in_top_buttons = FALSE;
-    int top_btn_x = 0;
     int btn_y_shift = 0;
 
     // x position of 1st column is 3
@@ -184,6 +185,14 @@ quick_dialog_skip (quick_dialog_t *quick_dlg, int nskip)
     WDialog *dd;
     GList *input_labels = NULL;  // Widgets not directly requested by the user.
     int return_val;
+    // pages
+    WTabset *tabs = NULL;
+    WPages *pages = NULL;
+    GPtrArray *page_groups = NULL;
+    int page = -1;  // the page the widgets go on now
+    int page_count = 0;
+    int pages_top = 0;  // the line of the tabs; each page starts below it
+    int pages_bottom = 0;
 
     len = str_term_width1 (quick_dlg->title) + 6;
     quick_dlg->rect.cols = MAX (quick_dlg->rect.cols, len);
@@ -196,7 +205,7 @@ quick_dialog_skip (quick_dialog_t *quick_dlg, int nskip)
 
     for (quick_widget = quick_dlg->widgets; quick_widget->widget_type != quick_end; quick_widget++)
     {
-        quick_widget_item_t item = { NULL, quick_widget };
+        quick_widget_item_t item = { NULL, quick_widget, page };
         int width = 0;
 
         switch (quick_widget->widget_type)
@@ -235,7 +244,7 @@ quick_dialog_skip (quick_dialog_t *quick_dlg, int nskip)
             y++;
             if (quick_widget->u.input.label_location != input_label_none)
             {
-                quick_create_labeled_input (widgets, &y, x, quick_widget, &width);
+                quick_create_labeled_input (widgets, &y, x, quick_widget, &width, page);
                 input_labels = g_list_prepend (input_labels, quick_widget->u.input.label);
             }
             else
@@ -373,48 +382,53 @@ quick_dialog_skip (quick_dialog_t *quick_dlg, int nskip)
             quick_widget--;
             break;
 
-        case quick_top_buttons:
+        case quick_start_pages:
         {
-            // horizontal button row (non-terminating, for tab bars at top)
-            int btn_x = x;
+            GPtrArray *titles;
+            const quick_widget_t *q;
 
-            if (quick_widget->u.separator.space)
-            {
-                y++;
-
-                if (quick_widget->u.separator.line)
-                    item.widget = WIDGET (hline_new (y, 1, -1));
-            }
-
+            titles = g_ptr_array_new ();
+            for (q = quick_widget + 1;
+                 q->widget_type != quick_stop_pages && q->widget_type != quick_end; q++)
+                if (q->widget_type == quick_page)
+                    g_ptr_array_add (titles, (gpointer) q->u.page.title);
+            g_ptr_array_add (titles, NULL);
+            tabs = tabset_new (++y, x, 1, (const char *const *) titles->pdata);
+            tabset_set_gap (tabs, 1);
+            g_ptr_array_free (titles, TRUE);
+            item.widget = WIDGET (tabs);
             g_array_append_val (widgets, item);
 
-            y++;
-            quick_widget++;
-            for (; quick_widget->widget_type == quick_button; quick_widget++)
-            {
-                item.widget = WIDGET (button_new (y, btn_x++, quick_widget->u.button.action,
-                                                  NORMAL_BUTTON, quick_widget->u.button.text,
-                                                  quick_widget->u.button.callback));
-                item.quick_widget = quick_widget;
-                g_array_append_val (widgets, item);
-                top_blen += item.widget->rect.cols + 1;
-            }
-            if (top_blen > 0)
-                top_blen--;
-
-            // add a horizontal line below the tab buttons
-            y++;
-            {
-                static quick_widget_t top_hline_qw = { .widget_type = quick_separator };
-                quick_widget_item_t hline_item = { NULL, &top_hline_qw };
-                hline_item.widget = WIDGET (hline_new (y, 1, -1));
-                g_array_append_val (widgets, hline_item);
-            }
-
-            // do NOT set quick_end - continue processing remaining widgets
-            quick_widget--;
+            pages = pages_new (y + 1, x, 1, 1);
+            item.widget = WIDGET (pages);
+            g_array_append_val (widgets, item);
+            pages_top = y;
+            pages_bottom = y;
             break;
         }
+
+        case quick_page:
+            if (pages != NULL)
+            {
+                pages_bottom = MAX (pages_bottom, y);
+                y = pages_top;
+                item.page = ++page;
+                g_array_append_val (widgets, item);
+            }
+            break;
+
+        case quick_stop_pages:
+            if (pages != NULL)
+            {
+                pages_bottom = MAX (pages_bottom, y);
+                y = pages_bottom;
+                WIDGET (pages)->rect.lines = MAX (pages_bottom - pages_top, 1);
+                page_count = page + 1;
+                page = -1;
+                item.page = -1;
+                g_array_append_val (widgets, item);
+            }
+            break;
 
         default:
             break;
@@ -423,7 +437,6 @@ quick_dialog_skip (quick_dialog_t *quick_dlg, int nskip)
 
     // adjust dialog width
     quick_dlg->rect.cols = MAX (quick_dlg->rect.cols, blen + 6);
-    quick_dlg->rect.cols = MAX (quick_dlg->rect.cols, top_blen + 6);
     if (have_groupbox)
     {
         if (width1 != 0)
@@ -441,6 +454,10 @@ quick_dialog_skip (quick_dialog_t *quick_dlg, int nskip)
     }
 
     quick_dlg->rect.cols = MAX (quick_dlg->rect.cols, len);
+    // widen for the tabs up to the screen, a longer row gets the scroll arrows
+    if (tabs != NULL)
+        quick_dlg->rect.cols =
+            MAX (quick_dlg->rect.cols, MIN (tabset_get_row_width (tabs) + 6, COLS));
     width1 = quick_dlg->rect.cols - 6;
     width2 = (quick_dlg->rect.cols - 7) / 2;
 
@@ -472,7 +489,6 @@ quick_dialog_skip (quick_dialog_t *quick_dlg, int nskip)
     g = NULL;
     two_columns = FALSE;
     x = (WIDGET (dd)->rect.cols - blen) / 2;
-    top_btn_x = (WIDGET (dd)->rect.cols - top_blen) / 2;
 
     for (i = 0; i < widgets->len; i++)
     {
@@ -508,12 +524,7 @@ quick_dialog_skip (quick_dialog_t *quick_dlg, int nskip)
 
         case quick_button:
             r = &item->widget->rect;
-            if (in_top_buttons)
-            {
-                r->x = top_btn_x;
-                top_btn_x += r->cols + 1;
-            }
-            else if (put_buttons)
+            if (put_buttons)
             {
                 r->x = x;
                 x += r->cols + 1;
@@ -542,7 +553,7 @@ quick_dialog_skip (quick_dialog_t *quick_dlg, int nskip)
             {
             case input_label_left:
                 // label was adjusted before; adjust input line
-                r->x = label->rect.x + label->rect.cols + 1 - WIDGET (label->owner)->rect.x;
+                r->x = label->rect.x + label->rect.cols + 1 - WIDGET (dd)->rect.x;
                 r->cols = width - label->rect.cols - 1;
                 break;
 
@@ -592,7 +603,7 @@ quick_dialog_skip (quick_dialog_t *quick_dlg, int nskip)
                     Widget *wg = WIDGET (g);
 
                     HLINE (item->widget)->auto_adjust_cols = FALSE;
-                    r->x = wg->rect.x + 1 - WIDGET (wg->owner)->rect.x;
+                    r->x = wg->rect.x + 1 - WIDGET (dd)->rect.x;
                     r->cols = wg->rect.cols;
                 }
                 else if (two_columns)
@@ -623,41 +634,62 @@ quick_dialog_skip (quick_dialog_t *quick_dlg, int nskip)
                 item->widget->rect.y += btn_y_shift;
             break;
 
-        case quick_top_buttons:
-            // horizontal button row at top - center the following buttons
-            in_top_buttons = TRUE;
+        case quick_start_pages:
+            item->widget->rect.cols = width1;
+            if (item->widget == WIDGET (pages))
+            {
+                int n;
+
+                page_groups = g_ptr_array_new ();
+                for (n = 0; n < page_count; n++)
+                    g_ptr_array_add (page_groups, pages_add (pages));
+            }
             break;
 
         default:
             break;
         }
 
-        // clear top button mode when we encounter a non-button widget
-        if (in_top_buttons && item->quick_widget->widget_type != quick_button
-            && item->quick_widget->widget_type != quick_top_buttons)
-            in_top_buttons = FALSE;
-
         if (item->widget != NULL)
         {
+            WGroup *owner = GROUP (dd);
             unsigned long id;
+
+            // convert dialog coordinates to page-relative coordinates
+            if (item->page >= 0 && page_groups != NULL && item->page < (int) page_groups->len)
+            {
+                owner = GROUP (g_ptr_array_index (page_groups, item->page));
+                item->widget->rect.y -= pages_top + 1;
+                item->widget->rect.x -= x1;
+            }
 
             // add widget into dialog
             item->widget->options |=
                 item->quick_widget->options;  // FIXME: cannot reset flags, setup only
             item->widget->state |=
                 item->quick_widget->state;  // FIXME: cannot reset flags, setup only
-            id = group_add_widget_autopos (GROUP (dd), item->widget, item->quick_widget->pos_flags,
-                                           NULL);
+            id =
+                group_add_widget_autopos (owner, item->widget, item->quick_widget->pos_flags, NULL);
+            // WPages follows WTabset and overwrites its id in QUICK_START_PAGES
             if (item->quick_widget->id != NULL)
                 *item->quick_widget->id = id;
         }
     }
+
+    if (pages != NULL)
+        pages_set_tabset (pages, tabs);
+    if (page_groups != NULL)
+        g_ptr_array_free (page_groups, TRUE);
 
     // skip frame widget
     if (dd->bg != NULL)
         nskip++;
 
     while (nskip-- != 0)
+        group_set_current_widget_next (GROUP (dd));
+
+    // the focus starts in the first page, not on the tabs
+    if (tabs != NULL && GROUP (dd)->current != NULL && GROUP (dd)->current->data == tabs)
         group_set_current_widget_next (GROUP (dd));
 
     return_val = dlg_run (dd);

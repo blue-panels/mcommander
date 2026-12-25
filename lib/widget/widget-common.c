@@ -643,6 +643,25 @@ widget_select (Widget *w)
 
 /* --------------------------------------------------------------------------------------------- */
 /**
+ * Select a widget that may live in a group inside the dialog.
+ *
+ * widget_select() changes the focus inside the owner only. Here each group on the way up is
+ * selected in its own owner first, so the widget ends up in focus in the dialog.
+ *
+ * @param w widget to be selected
+ */
+
+void
+widget_select_chain (Widget *w)
+{
+    if (!widget_is_top (w) && !widget_is_top (WIDGET (w->owner)))
+        widget_select_chain (WIDGET (w->owner));
+
+    widget_select (w);
+}
+
+/* --------------------------------------------------------------------------------------------- */
+/**
  * Set widget at bottom of widget list.
  */
 

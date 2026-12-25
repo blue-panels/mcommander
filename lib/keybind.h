@@ -14,6 +14,7 @@
 #define KEYMAP_SECTION_INPUT           "input"
 #define KEYMAP_SECTION_LISTBOX         "listbox"
 #define KEYMAP_SECTION_RADIO           "radio"
+#define KEYMAP_SECTION_TABSET          "tabset"
 #define KEYMAP_SECTION_TREE            "tree"
 #define KEYMAP_SECTION_HELP            "help"
 #define KEYMAP_SECTION_CHATTR          "chattr"
@@ -270,6 +271,8 @@ enum
     CK_Ok = 300L,
     CK_Cancel,
     CK_DefaultButton,
+    CK_PageNext,
+    CK_PagePrev,
 
     // input
     CK_Yank = 350L,

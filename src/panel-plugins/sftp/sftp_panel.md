@@ -30,6 +30,14 @@ Entering a connection opens it at its remote path.
 
 **The connection dialog**
 
+Three pages, Basic, Authentication and Connection, with their tabs at the top.
+A click on a tab or Alt with its letter (b, t, n) shows the page; Ctrl-PgDn and
+Ctrl-PgUp show the next and the previous one from any field. The Connection page
+holds the timeouts, the keepalive and the IP version; the defaults suit most
+servers.
+
+The Basic page:
+
 *Connection name*
 : What the list shows.
 
@@ -44,12 +52,18 @@ Entering a connection opens it at its remote path.
 *sftp.ini*
 as it is typed.
 
-*Key file*
-: The private key to authenticate with. An agent is used first where one is
-running, then the key file, then the password.
-
 *Remote path*
 : Where the panel opens after connecting.
+
+The Authentication page. The agent is used first, then the key, then the
+password of the Basic page:
+
+*Public key file*, *Private key file*
+: The key to authenticate with. Without the public one, the file with *.pub* next
+to the private one is used, where there is one.
+
+*Use SSH agent*
+: Try the keys of the agent, where one is running.
 
 **In a directory**
 

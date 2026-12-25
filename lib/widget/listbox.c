@@ -582,7 +582,7 @@ listbox_do_action (WListbox *l)
 
     if (action == LISTBOX_DONE)
     {
-        WDialog *h = DIALOG (WIDGET (l)->owner);
+        WDialog *h = widget_get_dialog (WIDGET (l));
 
         h->ret_value = B_ENTER;
         dlg_close (h);
