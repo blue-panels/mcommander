@@ -39,7 +39,7 @@ typedef struct
     char *region;            /* default "us-east-1" */
     char *endpoint;          /* custom URL for MinIO/Ceph, NULL = AWS */
     gboolean use_path_style; /* path-style URLs */
-    int timeout;             /* response timeout, sec (0 = 30s default) */
+    int timeout;             /* request timeout, or stalled download timeout (0 = 30 seconds) */
     int connect_timeout;     /* connect timeout, sec (0 = 10s default) */
     char *buckets;           /* comma-separated bucket list (skip ListBuckets) */
 } s3_connection_t;

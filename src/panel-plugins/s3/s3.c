@@ -709,10 +709,21 @@ s3_file_write_cb (void *ptr, size_t size, size_t nmemb, void *userdata)
 {
     s3_file_write_ctx_t *ctx = (s3_file_write_ctx_t *) userdata;
     size_t total = size * nmemb;
-    ssize_t written;
+    size_t done = 0;
 
-    written = write (ctx->fd, ptr, total);
-    return (written < 0) ? 0 : (size_t) written;
+    while (done < total)
+    {
+        ssize_t written = write (ctx->fd, (const char *) ptr + done, total - done);
+
+        if (written < 0 && errno == EINTR)
+            continue;
+        if (written <= 0)
+            return done;
+
+        done += (size_t) written;
+    }
+
+    return done;
 }
 
 /* --------------------------------------------------------------------------------------------- */
@@ -1079,7 +1090,7 @@ s3_progress_cb (void *clientp, curl_off_t dltotal, curl_off_t dlnow, curl_off_t 
  * - Timeouts
  */
 static void
-s3_setup_curl (CURL *curl, const s3_connection_t *conn)
+s3_setup_curl (CURL *curl, const s3_connection_t *conn, gboolean download)
 {
     char *sigv4;
     char *userpwd;
@@ -1098,7 +1109,15 @@ s3_setup_curl (CURL *curl, const s3_connection_t *conn)
     timeout = (conn->timeout > 0) ? (long) conn->timeout : 30L;
     connect_timeout = (conn->connect_timeout > 0) ? (long) conn->connect_timeout : 10L;
 
-    curl_easy_setopt (curl, CURLOPT_TIMEOUT, timeout);
+    if (download)
+    {
+        // Downloads can take arbitrarily long as long as data keeps arriving.
+        curl_easy_setopt (curl, CURLOPT_LOW_SPEED_LIMIT, 1L);
+        curl_easy_setopt (curl, CURLOPT_LOW_SPEED_TIME, timeout);
+    }
+    else
+        curl_easy_setopt (curl, CURLOPT_TIMEOUT, timeout);
+
     curl_easy_setopt (curl, CURLOPT_CONNECTTIMEOUT, connect_timeout);
     curl_easy_setopt (curl, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt (curl, CURLOPT_FOLLOWLOCATION, 1L);
@@ -1132,7 +1151,7 @@ s3_perform_get (const s3_connection_t *conn, const char *url, long *http_code_ou
     curl_easy_setopt (curl, CURLOPT_URL, url);
     curl_easy_setopt (curl, CURLOPT_WRITEFUNCTION, s3_write_cb);
     curl_easy_setopt (curl, CURLOPT_WRITEDATA, &ctx);
-    s3_setup_curl (curl, conn);
+    s3_setup_curl (curl, conn, FALSE);
 
     res = curl_easy_perform (curl);
     curl_easy_getinfo (curl, CURLINFO_RESPONSE_CODE, &http_code);
@@ -1197,7 +1216,7 @@ s3_api_list_buckets_connect (const s3_connection_t *conn, s3_connect_status_msg_
     curl_easy_setopt (curl, CURLOPT_WRITEFUNCTION, s3_write_cb);
     curl_easy_setopt (curl, CURLOPT_WRITEDATA, &ctx);
     curl_easy_setopt (curl, CURLOPT_NOPROGRESS, 0L);
-    s3_setup_curl (curl, conn);
+    s3_setup_curl (curl, conn, FALSE);
 
 #if LIBCURL_VERSION_NUM >= 0x072000
     curl_easy_setopt (curl, CURLOPT_XFERINFOFUNCTION, s3_connect_progress_cb);
@@ -1733,7 +1752,7 @@ s3_api_download_object (const s3_connection_t *conn, const char *bucket, const c
     curl_easy_setopt (curl, CURLOPT_URL, url);
     curl_easy_setopt (curl, CURLOPT_WRITEFUNCTION, s3_file_write_cb);
     curl_easy_setopt (curl, CURLOPT_WRITEDATA, &ctx);
-    s3_setup_curl (curl, conn);
+    s3_setup_curl (curl, conn, TRUE);
 
     progress = s3_progress_create ("Downloading", display_name != NULL ? display_name : key);
     curl_easy_setopt (curl, CURLOPT_XFERINFOFUNCTION, s3_progress_cb);
@@ -1747,7 +1766,8 @@ s3_api_download_object (const s3_connection_t *conn, const char *bucket, const c
 
     s3_progress_destroy (progress);
 
-    S3_LOG ("download_object: result=%d http_code=%ld", (int) res, http_code);
+    S3_LOG ("download_object: result=%d (%s) http_code=%ld", (int) res, curl_easy_strerror (res),
+            http_code);
     return (res == CURLE_OK && http_code >= 200 && http_code < 300);
 }
 
@@ -1781,7 +1801,7 @@ s3_api_upload_object (const s3_connection_t *conn, const char *bucket, const cha
     curl_easy_setopt (curl, CURLOPT_READFUNCTION, s3_file_read_cb);
     curl_easy_setopt (curl, CURLOPT_READDATA, &ctx);
     curl_easy_setopt (curl, CURLOPT_INFILESIZE_LARGE, (curl_off_t) file_size);
-    s3_setup_curl (curl, conn);
+    s3_setup_curl (curl, conn, FALSE);
 
     progress = s3_progress_create ("Uploading", display_name != NULL ? display_name : key);
     curl_easy_setopt (curl, CURLOPT_XFERINFOFUNCTION, s3_progress_cb);
@@ -1821,7 +1841,7 @@ s3_api_delete_object (const s3_connection_t *conn, const char *bucket, const cha
     curl_easy_setopt (curl, CURLOPT_URL, url);
     curl_easy_setopt (curl, CURLOPT_CUSTOMREQUEST, "DELETE");
     curl_easy_setopt (curl, CURLOPT_NOBODY, 0L);
-    s3_setup_curl (curl, conn);
+    s3_setup_curl (curl, conn, FALSE);
 
     res = curl_easy_perform (curl);
     curl_easy_getinfo (curl, CURLINFO_RESPONSE_CODE, &http_code);
@@ -1896,7 +1916,7 @@ s3_api_create_bucket (const s3_connection_t *conn, const char *bucket)
 
     curl_easy_setopt (curl, CURLOPT_URL, url);
     curl_easy_setopt (curl, CURLOPT_CUSTOMREQUEST, "PUT");
-    s3_setup_curl (curl, conn);
+    s3_setup_curl (curl, conn, FALSE);
 
     /* For non-us-east-1, we need to send location constraint */
     if (conn->region != NULL && strcmp (conn->region, "us-east-1") != 0)
@@ -1954,7 +1974,7 @@ s3_api_delete_bucket (const s3_connection_t *conn, const char *bucket)
 
     curl_easy_setopt (curl, CURLOPT_URL, url);
     curl_easy_setopt (curl, CURLOPT_CUSTOMREQUEST, "DELETE");
-    s3_setup_curl (curl, conn);
+    s3_setup_curl (curl, conn, FALSE);
 
     res = curl_easy_perform (curl);
     curl_easy_getinfo (curl, CURLINFO_RESPONSE_CODE, &http_code);
@@ -3121,7 +3141,7 @@ s3_api_head_object (const s3_connection_t *conn, const char *bucket, const char 
     curl_easy_setopt (curl, CURLOPT_NOBODY, 1L);
     curl_easy_setopt (curl, CURLOPT_HEADERFUNCTION, s3_header_cb);
     curl_easy_setopt (curl, CURLOPT_HEADERDATA, result);
-    s3_setup_curl (curl, conn);
+    s3_setup_curl (curl, conn, FALSE);
 
     res = curl_easy_perform (curl);
     curl_easy_getinfo (curl, CURLINFO_RESPONSE_CODE, &http_code);
@@ -3320,8 +3340,6 @@ s3_view_item (void *plugin_data, const char *fname, const struct stat *st, gbool
 {
     s3_data_t *data = (s3_data_t *) plugin_data;
 
-    (void) st;
-
     S3_LOG ("view_item: fname='%s' level=%d plain_view=%d", fname != NULL ? fname : "(null)",
             (int) data->level, (int) plain_view);
 
@@ -3354,48 +3372,11 @@ s3_view_item (void *plugin_data, const char *fname, const struct stat *st, gbool
     }
 
     case S3_LEVEL_OBJECTS:
-        if (plain_view)
-        {
-            /* Shift-F3: stream object via pipe into mcview (growing buffer) */
-            const s3_connection_t *conn = data->active_connection;
-            char *key;
-            char *url;
-            char *escaped_url;
-            char *escaped_key;
-            char *escaped_secret;
-            char *cmd;
+        if (plain_view && st != NULL && S_ISREG (st->st_mode))
+            return s3_view_object_info (data, fname);
 
-            if (conn == NULL || data->current_bucket == NULL)
-                return MC_PPR_FAILED;
-
-            if (data->current_prefix != NULL && data->current_prefix[0] != '\0')
-                key = g_strdup_printf ("%s%s", data->current_prefix, fname);
-            else
-                key = g_strdup (fname);
-
-            url = s3_build_url_object (conn, data->current_bucket, key);
-            g_free (key);
-
-            escaped_url = g_shell_quote (url);
-            escaped_key = g_shell_quote (conn->access_key);
-            escaped_secret = g_shell_quote (conn->secret_key != NULL ? conn->secret_key : "");
-
-            cmd = g_strdup_printf ("curl -sf --aws-sigv4 'aws:amz:%s:s3' -u %s:%s %s",
-                                   conn->region != NULL ? conn->region : "us-east-1", escaped_key,
-                                   escaped_secret, escaped_url);
-
-            g_free (escaped_url);
-            g_free (escaped_key);
-            g_free (escaped_secret);
-            g_free (url);
-
-            S3_LOG ("view_stream: cmd len=%d", (int) strlen (cmd));
-            (void) mcview_viewer (cmd, NULL, 0, 0, 0);
-            g_free (cmd);
-            return MC_PPR_OK;
-        }
-        /* F3: show object info */
-        return s3_view_object_info (data, fname);
+        // F3 uses the standard viewer with the local copy of the object.
+        return MC_PPR_NOT_SUPPORTED;
 
     default:
         return MC_PPR_NOT_SUPPORTED;
