@@ -14,7 +14,8 @@ Navigation:
 File operations:
 
 ```
-  F3         - view selected file
+  F3         - download the selected file to a temporary file and view it
+  Shift-F3   - show metadata for the selected file
   F5         - copy file(s) to local panel
   F6         - move file(s) to local panel
   F7         - create bucket (at bucket level) or directory prefix
@@ -32,6 +33,9 @@ Connection management:
 ```
 
 Config file: ~/.config/mc6/s3-connections.ini
+
+Downloads time out after 30 seconds of stalled transfer by default. The
+connection's `timeout` setting overrides this interval in seconds.
 
 # S3 Connection <!-- help:notitle -->
 
